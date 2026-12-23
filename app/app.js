@@ -64,12 +64,25 @@ async function upload(perm,file){
   await api('/storage/v1/object/tims/'+path,{method:'POST',body:file,headers:{'Content-Type':file.type||'application/octet-stream'}});
   return path;
 }
+const PICTURES=['photo','photos'];
+const cloudBase=()=>`https://res.cloudinary.com/${C.cloudinary?.cloud}/`;
+async function uploadPicture(file){
+  if(!file.type.startsWith('image/')) throw new Error(file.name+' is not a picture');
+  if(file.size>10485760) throw new Error(file.name+' is larger than 10 MB');
+  const body=new FormData(); body.append('file',file); body.append('upload_preset',C.cloudinary.preset);
+  const res=await fetch(`https://api.cloudinary.com/v1_1/${C.cloudinary.cloud}/image/upload`,{method:'POST',body});
+  const j=await res.json().catch(()=>({}));
+  if(!res.ok) throw new Error('Picture upload failed: '+(j.error?.message||res.statusText));
+  return j.secure_url;
+}
 async function openFile(path){
   try{ const b=await api('/storage/v1/object/authenticated/tims/'+path.split('/').map(encodeURIComponent).join('/'),{raw:true});
     const a=h('a',{href:URL.createObjectURL(b),download:path.split('/').pop().replace(/^\d+-/,'')}); document.body.append(a); a.click(); a.remove() }
   catch(e){ fail(e) }
 }
-const fileLinks = v => (v||'').split('\n').filter(Boolean).map(p=>h('div',{},h('button',{class:'link',type:'button',onclick:()=>openFile(p)},p.split('/').pop().replace(/^\d+-/,''))));
+const fileLinks = v => (v||'').split('\n').filter(Boolean).map(p=>p.startsWith(cloudBase())
+  ? h('a',{href:p,target:'_blank',rel:'noopener'},h('img',{src:p.replace('/upload/','/upload/c_limit,w_160,h_160,q_auto,f_auto/'),alt:'Picture',style:'max-width:80px;max-height:80px;margin:4px;border-radius:8px'}))
+  : h('div',{},h('button',{class:'link',type:'button',onclick:()=>openFile(p)},p.split('/').pop().replace(/^\d+-/,''))));
 
 /* ---------- install as a phone app ---------- */
 let installPrompt=null;
@@ -130,7 +143,7 @@ async function form({title,fields,row={},perm,onSave,buttons}){
       el.value = v || (f.type==='select'&&!row.id?f.opts[0]:'');
     } else if(f.type==='area'){ el=h('textarea',{required:f.req}); el.value=v }
     else if(f.type==='bool'){ el=h('input',{type:'checkbox'}); el.checked=!!v }
-    else if(f.type==='file'){ el=h('input',{type:'file',multiple:f.key!=='photo'}) }
+    else if(f.type==='file'){ el=h('input',{type:'file',multiple:f.key!=='photo',accept:C.cloudinary&&PICTURES.includes(f.key)?'image/*':null}) }
     else { el=h('input',{type:f.type==='money'||f.type==='number'?'number':f.type,step:f.type==='money'||f.type==='number'?'any':null,min:f.type==='money'?0:null,required:f.req}); el.value=f.type==='time'?String(v).slice(0,5):v }
     inputs[f.key]=el;
     return h('label',{class:f.type==='area'?'full':''},f.label+(f.req?' *':''),el,f.type==='file'&&row[f.key]?fileLinks(row[f.key]):null);
@@ -145,7 +158,7 @@ async function form({title,fields,row={},perm,onSave,buttons}){
       const out={...extra};
       for(const fd of fields){ const el=inputs[fd.key];
         if(fd.type==='bool') out[fd.key]=el.checked;
-        else if(fd.type==='file'){ if(el.files.length){ const paths=[]; for(const file of el.files) paths.push(await upload(perm,file));
+        else if(fd.type==='file'){ if(el.files.length){ const paths=[]; for(const file of el.files) paths.push(C.cloudinary&&PICTURES.includes(fd.key)?await uploadPicture(file):await upload(perm,file));
             out[fd.key]=(fd.key==='photo'?paths:[...(row[fd.key]||'').split('\n').filter(Boolean),...paths]).join('\n') } }
         else if(el.value===''){ if(row.id) out[fd.key]=['period'].includes(fd.key)?'':null }
         else out[fd.key]=el.value;
