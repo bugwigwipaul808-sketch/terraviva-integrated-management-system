@@ -1,5 +1,5 @@
 {
-  "id": "./", "name": "Terraviva TIMS", "short_name": "Terraviva",
+  "id": "./", "name": "Terraviva Integrated Management System", "short_name": "Terraviva",
   "description": "Terraviva Integrated Management System",
   "start_url": "./", "scope": "./", "display": "standalone",
   "background_color": "#ffffff", "theme_color": "#027a7c",
