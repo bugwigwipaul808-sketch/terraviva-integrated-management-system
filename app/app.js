@@ -24,7 +24,7 @@ function toast(msg,err){ const t=document.getElementById('toast'); t.textContent
 const fail = e => { console.error(e); toast(e.message||String(e),true) };
 const money = n => C.currency+' '+Number(n||0).toLocaleString('en-US',{maximumFractionDigits:2});
 const today = () => { const d=new Date(); return new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10) };
-const nice = s => s.replace(/_id$/,'').replace(/_/g,' ').replace(/^./,c=>c.toUpperCase());
+const nice = s => s.replace(/_id$/,'').replace(/_/g,' ').replace(/\bref\b/,'reference').replace(/\bno\b/,'number').replace(/^./,c=>c.toUpperCase());
 const can = (mod,act='view') => !!(me && (me.super || me.perms?.[mod]?.[act]));
 
 async function api(path,{method='GET',body,headers={},raw}={},retry=true){
@@ -110,6 +110,22 @@ function withEye(input){
   paint(); return h('span',{class:'pw'},input,b);
 }
 
+function changePassword(){
+  const a=h('input',{type:'password',minlength:8,required:true,autocomplete:'new-password'}), b=h('input',{type:'password',minlength:8,required:true,autocomplete:'new-password'});
+  const f=h('form',{onsubmit:async e=>{ e.preventDefault();
+      if(a.value!==b.value) return toast('The two passwords do not match',true);
+      try{ await api('/auth/v1/user',{method:'PUT',body:{password:a.value}}); d.close(); toast('Password changed') }catch(err){ fail(err) } }},
+    h('label',{},'New password (at least 8 characters)',withEye(a)), h('label',{},'Repeat new password',withEye(b)),
+    h('div',{class:'actions'},h('button',{type:'button',onclick:()=>d.close()},'Cancel'),h('button',{class:'primary'},'Change password')));
+  const d=modal('Change password',f);
+}
+
+/* ---------- financial year: 1 July to 30 June ---------- */
+function financialYear(back=0){
+  const n=new Date(), y=(n.getMonth()>=6?n.getFullYear():n.getFullYear()-1)-back;
+  return {label:`Financial year ${y}/${y+1}`, from:`${y}-07-01`, to:`${y+1}-06-30`};
+}
+
 /* ---------- field metadata and references ---------- */
 function fieldsOf(m){ return m.fields.map(([k,label,type='text'])=>({key:k.replace('*',''),req:k.endsWith('*'),label,type:Array.isArray(type)?'select':type.split(':')[0],opts:Array.isArray(type)?type:null,src:!Array.isArray(type)&&type.split(':')[1]})) }
 const refLabel = {members:r=>`${r.full_name} (${r.member_no})`,employees:r=>r.full_name,departments:r=>r.name,projects:r=>r.name,
@@ -169,7 +185,7 @@ async function form({title,fields,row={},perm,onSave,buttons}){
 }
 
 /* ---------- tables and export ---------- */
-const tag = v => h('span',{class:'tag'+(/Overdue|Rejected|Cancelled|Suspended|Terminated|Absent/.test(v)?' b':/Pending|Under|Draft|Submitted|Requested|Changes|Partially/.test(v)?' w':'')},v);
+const tag = v => h('span',{class:'tag'+(/Overdue|Rejected|Cancelled|Suspended|Terminated|Absent/.test(v)?' b':/Pending|Under|Draft|Submitted|Requested|Changes|Partially/.test(v)?' w':'')},v==='HR Reviewed'?'Human Resource Reviewed':v);
 function csv(name,heads,rows){
   const q=v=>{ let s=String(v??''); if(/^[=+\-@\t\r]/.test(s)&&isNaN(s)) s="'"+s; return '"'+s.replace(/"/g,'""')+'"' };
   const a=h('a',{href:URL.createObjectURL(new Blob(['\ufeff'+[heads,...rows].map(r=>r.map(q).join(',')).join('\n')],{type:'text/csv'})),download:name+'.csv'});
@@ -216,9 +232,14 @@ async function register(el,key,opt={}){
       onSave:async v=>{ row?.id?await update(m.table,'id=eq.'+row.id,v):await insert(m.table,{...v,...opt.defaults}); reload() }}).catch(fail) };
   const search=h('input',{type:'search',placeholder:'Search…'});
   const statusCol=cols.find(c=>/status$/.test(c));
-  const sf=statusCol?h('select',{},h('option',{value:''},'All statuses'),[...new Set(rows.map(r=>r[statusCol]).filter(Boolean))].map(s=>h('option',{value:s},s))):null;
+  const sf=statusCol?h('select',{},h('option',{value:''},'All statuses'),[...new Set(rows.map(r=>r[statusCol]).filter(Boolean))].map(s=>h('option',{value:s},s==='HR Reviewed'?'Human Resource Reviewed':s))):null;
   const body=h('div',{class:'card'});
   let visible=rows;
+  const totals=()=>{
+    const counted=visible.filter(r=>!/Cancelled|Rejected/.test(r.status||r.payment_status||''));
+    const sums=cols.filter(c=>shown.find(f=>f.key===c)?.type==='money'||['amount_paid','balance','actual','remaining'].includes(c))
+      .map(c=>h('span',{class:'tag'},`${label(c)}: ${money(counted.reduce((s,r)=>s+Number(r[c]||0),0))}`));
+    return sums.length&&visible.length?h('div',{class:'row',style:'margin-top:8px'},h('strong',{},'Totals'),sums):null };
   const draw=()=>{
     const q=search.value.toLowerCase();
     visible=rows.filter(r=>(!sf?.value||r[statusCol]===sf.value)&&(!q||Object.values(r).join(' ').toLowerCase().includes(q)||cols.some(c=>text(r,c).toLowerCase().includes(q))));
@@ -227,7 +248,7 @@ async function register(el,key,opt={}){
       h('button',{class:'small',onclick:()=>details(m,r,shown,text,refs)},'View'),
       mayEdit(r)?h('button',{class:'small',onclick:()=>edit(r)},'Edit'):null,
       !opt.mine&&can(m.perm,'delete')?h('button',{class:'small bad',onclick:async()=>{ if(confirm('Delete this record permanently?')) try{await remove(m.table,'id=eq.'+r.id);reload()}catch(e){fail(e)} }},'Delete'):null)])),
-      h('small',{},`${visible.length} record(s)`));
+      h('small',{},`${visible.length} record(s)`), totals());
   };
   search.oninput=draw; if(sf) sf.onchange=draw;
   const importer=m.import&&can(m.perm,'create')&&!opt.mine?h('input',{type:'file',accept:'.csv',style:'display:none',onchange:async ev=>{
@@ -243,8 +264,8 @@ async function register(el,key,opt={}){
   el.replaceChildren(topbar(opt.title||m.title,search,sf,
     mayNew?h('button',{class:'primary',onclick:()=>edit()},'+ New'):null,
     key==='charges'&&!opt.mine&&can('contributions','create')?h('button',{class:'good',onclick:()=>bulk(reload)},'Charge all active members'):null,
-    importer?[h('button',{onclick:()=>importer.click()},'Import CSV'),importer]:null,
-    h('button',{onclick:()=>csv(key,cols.map(label),visible.map(r=>cols.map(c=>['money'].includes(shown.find(f=>f.key===c)?.type)||['amount_paid','balance','actual','remaining'].includes(c)?r[c]:text(r,c))))},'Export CSV'),
+    importer?[h('button',{onclick:()=>importer.click()},'Import spreadsheet'),importer]:null,
+    h('button',{onclick:()=>csv(key,cols.map(label),visible.map(r=>cols.map(c=>['money'].includes(shown.find(f=>f.key===c)?.type)||['amount_paid','balance','actual','remaining'].includes(c)?r[c]:text(r,c))))},'Export spreadsheet'),
     h('button',{onclick:()=>print()},'Print')),body);
   draw();
 }
@@ -282,10 +303,11 @@ function actions(key,r,reload,opt){
     if(r.status==='Pre-registered') out.push(b('Check in',set('visitors',{status:'Checked In',arrival_time:now,visit_date:today()}),'good'));
     if(r.status==='Checked In') out.push(b('Check out',set('visitors',{status:'Checked Out',departure_time:now})));
   }
+  if(key==='members'&&can('contributions')) out.push(b('Statement',()=>statement(r)));
   if(key==='members'&&!opt.mine&&r.status==='Active') out.push(b('Certificate',()=>certificate(r)));
   if(key==='leave'&&!opt.mine&&['Submitted','Supervisor Reviewed','HR Reviewed'].includes(r.status)){
     if(opt.team&&r.status==='Submitted') out.push(b('Reviewed',note('leave_requests','Supervisor Reviewed'),'good'));
-    if(!opt.team&&can('hr','edit')&&r.status!=='HR Reviewed') out.push(b('HR reviewed',note('leave_requests','HR Reviewed')));
+    if(!opt.team&&can('hr','edit')&&r.status!=='HR Reviewed') out.push(b('Human Resource reviewed',note('leave_requests','HR Reviewed')));
     if(!opt.team&&can('hr','approve')) out.push(b('Approve',note('leave_requests','Approved'),'good'));
     if(opt.team||can('hr','approve')) out.push(b('Reject',note('leave_requests','Rejected'),'bad'));
   }
@@ -307,14 +329,21 @@ function paper(title,content){
 }
 async function receipt(p){
   const [[m],[c]]=await Promise.all([all('members','id=eq.'+p.member_id),all('contribution_charges','id=eq.'+p.charge_id)]);
-  paper('OFFICIAL RECEIPT',table(['Item','Detail'],[['Receipt number',p.receipt_no],['Member name',m.full_name],['Member ID',m.member_no],
+  paper('OFFICIAL RECEIPT',table(['Item','Detail'],[['Receipt number',p.receipt_no],['Member name',m.full_name],['Member number',m.member_no],
     ['Contribution',`${c.category} ${c.period}`],['Amount paid',money(p.amount)],['Payment date',p.payment_date],['Payment method',p.method],
     ['Transaction reference',p.reference||'—'],['Verification status',`Verified on ${new Date(p.verified_at).toLocaleDateString()}`]]));
 }
+async function statement(m){
+  const c=await all('charge_balances','member_id=eq.'+m.id+'&cancelled=is.false&order=created_at');
+  const sum=k=>money(c.reduce((s,r)=>s+Number(r[k]),0));
+  paper('CONTRIBUTION STATEMENT',h('div',{},h('p',{},`${m.full_name} · ${m.member_no} · ${new Date().toLocaleDateString('en-GB')}`),
+    table(['Category','Period','Expected','Paid','Balance'],[...c.map(r=>[r.category,r.period,money(r.expected_amount),money(r.amount_paid),money(r.balance)]),
+      [h('strong',{},'TOTAL'),'',sum('expected_amount'),sum('amount_paid'),sum('balance')]])));
+}
 function certificate(m){
   paper('CERTIFICATE OF MEMBERSHIP',h('div',{},h('p',{},'This is to certify that'),h('h1',{},m.full_name),
-    h('p',{},`is a registered ${m.category||'member'} of Terraviva.`),h('p',{},`Member ID: ${m.member_no} · Registered: ${m.registration_date||'—'}${m.expiry_date?' · Valid until: '+m.expiry_date:''}`),
-    h('p',{style:'margin-top:60px'},'_______________________      _______________________'),h('p',{},'Executive Secretary                     Founder & CEO')));
+    h('p',{},`is a registered ${m.category||'member'} of Terraviva.`),h('p',{},`Member number: ${m.member_no} · Registered: ${m.registration_date||'—'}${m.expiry_date?' · Valid until: '+m.expiry_date:''}`),
+    h('p',{style:'margin-top:60px'},'_______________________      _______________________'),h('p',{},'Executive Secretary          Founder & Chief Executive Officer')));
 }
 
 /* ---------- pages ---------- */
@@ -323,14 +352,15 @@ const bars=(title,data,fmt=v=>v)=>{ const max=Math.max(1,...data.map(d=>+d[1]));
 async function dashboard(el){
   const y=new Date().getFullYear();
   const from=h('input',{type:'date',value:y+'-01-01','aria-label':'From'}), to=h('input',{type:'date',value:y+'-12-31','aria-label':'To'});
-  const period=h('select',{},['This year','This month','This quarter','Last year','Custom'].map(x=>h('option',{value:x},x)));
+  const period=h('select',{},['This year','This month','This quarter','Last year',financialYear().label,financialYear(1).label,'Custom'].map(x=>h('option',{value:x},x)));
   const R=await refs(fieldsOf({fields:[['d','',"ref:departments"],['p','','ref:projects'],['c','','lookup:member_category']]}));
   const pick=(label,opts)=>h('select',{},h('option',{value:''},label),opts.map(([v,l])=>h('option',{value:v},l)));
   const dept=pick('All departments',R.d), proj=pick('All projects',R.p), mcat=pick('All member categories',R.c);
   const out=h('div');
   period.onchange=()=>{ const n=new Date(), iso=d=>new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10), mo=n.getMonth(), qs=mo-mo%3;
     const r={'This year':[new Date(y,0,1),new Date(y,11,31)],'This month':[new Date(y,mo,1),new Date(y,mo+1,0)],'This quarter':[new Date(y,qs,1),new Date(y,qs+3,0)],'Last year':[new Date(y-1,0,1),new Date(y-1,11,31)]}[period.value];
-    if(r){from.value=iso(r[0]);to.value=iso(r[1]);go()} };
+    const fy=[financialYear(),financialYear(1)].find(x=>x.label===period.value);
+    if(r){from.value=iso(r[0]);to.value=iso(r[1]);go()} else if(fy){from.value=fy.from;to.value=fy.to;go()} };
   async function go(){
     try{ const d=await rpc('dashboard',{d_from:from.value,d_to:to.value,dept:dept.value||null,proj:proj.value||null,mcat:mcat.value||null});
       const S=(mod,label,v)=>can(mod)?h('div',{class:'stat'},h('b',{},v),h('span',{},label)):null;
@@ -377,7 +407,7 @@ async function orgreports(el){
         heads=['Project','Budget','Funding received','Spent','Budget remaining']; rows=p.map(x=>{const s=e.filter(r=>r.project_id===x.id).reduce((t,r)=>t+ +r.amount,0);return[x.name,money(x.budget),money(i.filter(r=>r.p===x.id).reduce((t,r)=>t+r.a,0)),money(s),money(x.budget-s)]}) }
       if(k==='Contribution report'){ const c=(await all('charge_balances','cancelled=is.false&order=member_name')).filter(r=>!r.due_date||(r.due_date>=a&&r.due_date<=b));
         const te=c.reduce((s,r)=>s+ +r.expected_amount,0), tp=c.reduce((s,r)=>s+ +r.amount_paid,0);
-        heads=['Member','Member ID','Expected','Paid','Outstanding','Completion'];
+        heads=['Member','Member number','Expected','Paid','Outstanding','Completion'];
         const g={}; c.forEach(r=>{const x=g[r.member_id]||=[r.member_name,r.member_no,0,0,0];x[2]+=+r.expected_amount;x[3]+=+r.amount_paid;x[4]+=+r.balance});
         rows=[...Object.values(g).map(x=>[x[0],x[1],money(x[2]),money(x[3]),money(x[4]),x[2]?Math.round(100*Math.min(x[3],x[2])/x[2])+'%':'—']),['TOTAL','',money(te),money(tp),money(c.reduce((s,r)=>s+ +r.balance,0)),te?Math.round(100*Math.min(tp,te)/te)+'%':'—']] }
       if(k==='Membership report'){ const m=await all('members',rng('registration_date')); heads=['Group','Members'];
@@ -390,11 +420,13 @@ async function orgreports(el){
       if(k==='Project & beneficiary report'){ const p=await all('projects','order=name'); heads=['Project','Status','Progress','Target beneficiaries','Reached','Achievements','Challenges'];
         rows=p.map(x=>[x.name,x.status,x.progress+'%',x.target_beneficiaries,x.beneficiaries_reached,x.achievements,x.challenges]) }
       out.replaceChildren(h('div',{class:'print-only'},h('img',{src:'img/logo.png',style:'width:140px'})),h('h2',{},`${k} · ${a} to ${b}`),table(heads,rows),
-        h('div',{class:'actions noprint'},h('button',{onclick:()=>csv(k,heads,rows)},'Export CSV'),h('button',{class:'primary',onclick:()=>print()},'Print / Save as PDF')));
+        h('div',{class:'actions noprint'},h('button',{onclick:()=>csv(k,heads,rows)},'Export spreadsheet'),h('button',{class:'primary',onclick:()=>print()},'Print / Save as PDF')));
     }catch(e){ fail(e) }
   }
   [from,to,kind].forEach(x=>x.onchange=go);
-  el.replaceChildren(topbar('Organization reports',kind,from,to),out);
+  const year=h('select',{'aria-label':'Financial year',onchange:()=>{ const fy=[financialYear(),financialYear(1)].find(x=>x.label===year.value); if(fy){from.value=fy.from;to.value=fy.to;go()} }},
+    h('option',{value:''},'Choose dates'),[financialYear(),financialYear(1)].map(x=>h('option',{value:x.label},x.label)));
+  el.replaceChildren(topbar('Organization reports',kind,year,from,to),out);
   if(kinds.length) await go(); else out.textContent='No reports are available for your role.';
 }
 async function users(el){
@@ -436,7 +468,7 @@ async function portal(el){
   const cards=[];
   if(me.member_id){
     const [[m],c]=await Promise.all([all('members','id=eq.'+me.member_id),all('charge_balances','member_id=eq.'+me.member_id)]);
-    cards.push(h('div',{class:'stats'},[['Member ID',m.member_no],['Membership status',m.status],
+    cards.push(h('div',{class:'stats'},[['Member number',m.member_no],['Membership status',m.status],
       ['Total paid',money(c.reduce((s,r)=>s+ +r.amount_paid,0))],['Outstanding balance',money(c.reduce((s,r)=>s+ +r.balance,0))],
       ['Overdue items',c.filter(r=>r.payment_status==='Overdue').length],['Next deadline',c.filter(r=>+r.balance>0&&r.due_date>=today()).map(r=>r.due_date).sort()[0]||'—']]
       .map(([l,v])=>h('div',{class:'stat'},h('b',{},v),h('span',{},l)))));
@@ -479,7 +511,7 @@ async function route(){
   const group=(name,keys)=>{const v=keys.filter(k=>all_[k].show()); return v.length?[h('div',{class:'group'},name),v.map(link)]:null};
   const main=h('main',{},h('p',{},'Loading…'));
   const nav=h('nav',{},h('img',{src:'img/logo.png',alt:'Terraviva'}),group('My portal',Object.keys(SELF)),NAV.map(([n,k])=>group(n,k)),
-    h('div',{class:'group'},me.roles.join(', ')||'No role'),h('a',{href:'#',onclick:e=>{e.preventDefault();signOut()}},'Sign out'),installButton());
+    h('div',{class:'group'},me.roles.join(', ')||'No role'),h('a',{href:'#',onclick:e=>{e.preventDefault();changePassword()}},'Change password'),h('a',{href:'#',onclick:e=>{e.preventDefault();signOut()}},'Sign out'),installButton());
   document.querySelectorAll('dialog').forEach(d=>d.close());
   $app.replaceChildren(h('div',{class:'shell'},nav,main));
   try{ await all_[key].draw(main) }catch(e){ main.replaceChildren(topbar(all_[key].title),h('div',{class:'card'},e.message)); fail(e) }
@@ -512,7 +544,7 @@ function authScreen(mode='signin'){
 function setupScreen(){
   const code=h('input',{required:true,placeholder:'TIMS-XXXXXX-XXXXXX-XXXXXX'});
   $app.replaceChildren(h('div',{class:'auth'},h('div',{class:'box'},h('form',{onsubmit:async e=>{e.preventDefault();try{await rpc('claim_super_admin',{code:code.value});await start()}catch(err){fail(err)}}},
-    h('img',{src:'img/logo.png',alt:'Terraviva'}),h('h2',{},'First-time setup'),h('p',{},'No administrator exists yet. If you are the Founder & CEO, enter the one-time setup code.'),
+    h('img',{src:'img/logo.png',alt:'Terraviva'}),h('h2',{},'First-time setup'),h('p',{},'No administrator exists yet. If you are the Founder & Chief Executive Officer, enter the one-time setup code.'),
     h('label',{},'Setup code',code),h('button',{class:'primary'},'Become Super Administrator'),h('button',{type:'button',class:'link',onclick:signOut},'Sign out')))));
 }
 async function signOut(){ try{await api('/auth/v1/logout',{method:'POST'},false)}catch{} save(null); me=null; location.hash=''; authScreen() }
