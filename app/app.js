@@ -71,6 +71,32 @@ async function openFile(path){
 }
 const fileLinks = v => (v||'').split('\n').filter(Boolean).map(p=>h('div',{},h('button',{class:'link',type:'button',onclick:()=>openFile(p)},p.split('/').pop().replace(/^\d+-/,''))));
 
+/* ---------- install as a phone app ---------- */
+let installPrompt=null;
+const installed=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+window.addEventListener('beforeinstallprompt',e=>{ e.preventDefault(); installPrompt=e });
+window.addEventListener('appinstalled',()=>{ installPrompt=null; document.querySelectorAll('.install').forEach(b=>b.remove()); toast('App installed. Open it from your home screen.') });
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(console.error);
+async function install(){
+  if(installPrompt){ const p=installPrompt; installPrompt=null; p.prompt(); await p.userChoice; return }
+  const d=modal('Download the Terraviva app',h('div',{},
+    h('h3',{},'Android (Chrome)'),h('p',{},'Tap the ⋮ menu, then "Install app" or "Add to Home screen".'),
+    h('h3',{},'iPhone / iPad (Safari)'),h('p',{},'Tap the Share button, then "Add to Home Screen".'),
+    h('h3',{},'Computer (Chrome or Edge)'),h('p',{},'Click the install icon at the right of the address bar.'),
+    h('p',{},h('small',{},'If you opened this link inside WhatsApp or another app, first choose "Open in browser".')),
+    h('div',{class:'actions'},h('button',{class:'primary',onclick:()=>d.close()},'Close'))));
+}
+const installButton=()=>installed()?null:h('button',{type:'button',class:'good install',onclick:install},'⬇ Download app');
+
+/* a password box with an eye to show what is being typed */
+const EYE='<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/>';
+function withEye(input){
+  const b=h('button',{type:'button',class:'eye'});
+  const paint=()=>{ const shown=input.type==='text'; b.innerHTML=EYE+(shown?'<path d="M3 3l18 18"/>':'')+'</svg>'; b.setAttribute('aria-label',shown?'Hide password':'Show password'); b.setAttribute('aria-pressed',shown) };
+  b.onclick=()=>{ input.type=input.type==='password'?'text':'password'; paint(); input.focus() };
+  paint(); return h('span',{class:'pw'},input,b);
+}
+
 /* ---------- field metadata and references ---------- */
 function fieldsOf(m){ return m.fields.map(([k,label,type='text'])=>({key:k.replace('*',''),req:k.endsWith('*'),label,type:Array.isArray(type)?'select':type.split(':')[0],opts:Array.isArray(type)?type:null,src:!Array.isArray(type)&&type.split(':')[1]})) }
 const refLabel = {members:r=>`${r.full_name} (${r.member_no})`,employees:r=>r.full_name,departments:r=>r.name,projects:r=>r.name,
@@ -440,7 +466,7 @@ async function route(){
   const group=(name,keys)=>{const v=keys.filter(k=>all_[k].show()); return v.length?[h('div',{class:'group'},name),v.map(link)]:null};
   const main=h('main',{},h('p',{},'Loading…'));
   const nav=h('nav',{},h('img',{src:'img/logo.png',alt:'Terraviva'}),group('My portal',Object.keys(SELF)),NAV.map(([n,k])=>group(n,k)),
-    h('div',{class:'group'},me.roles.join(', ')||'No role'),h('a',{href:'#',onclick:e=>{e.preventDefault();signOut()}},'Sign out'));
+    h('div',{class:'group'},me.roles.join(', ')||'No role'),h('a',{href:'#',onclick:e=>{e.preventDefault();signOut()}},'Sign out'),installButton());
   document.querySelectorAll('dialog').forEach(d=>d.close());
   $app.replaceChildren(h('div',{class:'shell'},nav,main));
   try{ await all_[key].draw(main) }catch(e){ main.replaceChildren(topbar(all_[key].title),h('div',{class:'card'},e.message)); fail(e) }
@@ -463,10 +489,11 @@ function authScreen(mode='signin'){
     h('img',{src:'img/logo.png',alt:'Terraviva'}),h('h2',{},titles[mode]),
     mode==='signup'?h('label',{},'Full name',name):null,
     mode!=='newpass'?h('label',{},'Email',email):null,
-    mode!=='forgot'?h('label',{},'Password (at least 8 characters)',pass):null,
+    mode!=='forgot'?h('label',{},'Password (at least 8 characters)',withEye(pass)):null,
     h('button',{class:'primary'},titles[mode]),
     mode==='signin'?[h('button',{type:'button',class:'link',onclick:()=>authScreen('signup')},'Create an account'),h('button',{type:'button',class:'link',onclick:()=>authScreen('forgot')},'Forgot password?')]
-      :h('button',{type:'button',class:'link',onclick:()=>authScreen()},'Back to sign in'));
+      :h('button',{type:'button',class:'link',onclick:()=>authScreen()},'Back to sign in'),
+    installButton());
   $app.replaceChildren(h('div',{class:'auth'},h('div',{class:'art'},h('img',{src:'img/emblem.png',alt:'Terraviva focus areas'}),h('p',{},'Digitalizing Management, Strengthening Accountability, Inspiring Sustainable Impact.')),h('div',{class:'box'},f)));
 }
 function setupScreen(){
