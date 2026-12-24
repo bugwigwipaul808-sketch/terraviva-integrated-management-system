@@ -461,7 +461,11 @@ async function users(el){
     const cur=list.find(x=>x.user_id===uid)?.id||'';
     return h('select',{value:cur,onchange:ev=>run(async()=>{ if(cur) await update(table_,'id=eq.'+cur,{user_id:null}); if(ev.target.value) await update(table_,'id=eq.'+ev.target.value,{user_id:uid}) })()},
       h('option',{value:''},'— not linked —'),list.filter(x=>!x.user_id||x.user_id===uid).map(x=>h('option',{value:x.id,selected:x.id===cur},x.full_name))) };
-  const userRows=P.map(u=>[h('div',{},u.full_name,h('br'),h('small',{},u.email)),
+  const access=u=>{ const mine=u.id===session.user.id, set=ok=>run(()=>rpc('set_approval',{uid:u.id,ok}));
+    return h('div',{},tag(u.approved?'Approved':'Pending'), me.super&&!mine?h('div',{},u.approved
+      ? h('button',{class:'bad',onclick:()=>{if(confirm('Block '+u.email+' from using the system?'))set(false)()}},'Block')
+      : h('button',{class:'primary',onclick:()=>{if(confirm('Allow '+u.email+' to use the system?'))set(true)()}},'Approve')):null) };
+  const userRows=[...P].sort((a,b)=>!!a.approved-!!b.approved).map(u=>[h('div',{},u.full_name,h('br'),h('small',{},u.email)), access(u),
     h('div',{},ur.filter(x=>x.user_id===u.id).map(x=>h('div',{},tag(roles.find(r=>r.id===x.role_id)?.name||'?'),can('users','delete')?h('button',{class:'link bad',title:'Remove role',onclick:()=>{if(confirm('Remove this role?'))run(()=>remove('user_roles',`user_id=eq.${u.id}&role_id=eq.${x.role_id}`))()}},'✕'):null)),
       can('users','create')?h('select',{onchange:ev=>ev.target.value&&run(()=>insert('user_roles',{user_id:u.id,role_id:ev.target.value}))()},h('option',{value:''},'+ add role'),
         roles.filter(r=>(me.super||!r.is_super)&&!ur.some(x=>x.user_id===u.id&&x.role_id===r.id)).map(r=>h('option',{value:r.id},r.name))):null),
@@ -475,7 +479,7 @@ async function users(el){
         await api('/rest/v1/role_permissions?on_conflict=role_id,module',{method:'POST',body:row,headers:{Prefer:'resolution=merge-duplicates'}}); Object.assign(p,row); if(!perms.includes(p)) perms.push(p); toast('Permission saved') }catch(e){c.checked=!c.checked;fail(e)} }}); c.checked=!!p['can_'+a]; return c })] })));
   sel.onchange=drawMatrix;
   el.replaceChildren(topbar('Users & roles'),
-    h('div',{class:'card'},h('h3',{},'Accounts'),h('p',{},'People create their own account on the sign-in page. Give them a role here, and link them to their member or employee record to open their portal.'),table(['User','Roles','Member record','Employee record'],userRows)),
+    h('div',{class:'card'},h('h3',{},'Accounts'),h('p',{},'People create their own account on the sign-in page. They cannot use the system until the Super Administrator presses Approve. Then give them a role here, and link them to their member or employee record to open their portal.'),table(['User','Access','Roles','Member record','Employee record'],userRows)),
     h('div',{class:'card'},h('h3',{},'Role permissions'),h('div',{class:'row'},sel,
       can('users','create')?h('button',{onclick:run(async()=>{const n=prompt('Name of the new role:');if(n?.trim()) await insert('roles',{name:n.trim()})})},'+ New role'):null,
       can('users','delete')?h('button',{class:'bad',onclick:()=>{if(confirm('Delete this role?'))run(()=>remove('roles','id=eq.'+sel.value))()}},'Delete role'):null),matrix));
@@ -498,6 +502,8 @@ async function portal(el){
   }
   if(me.member_id) cards.push(h('div',{class:'card'},h('h2',{},'How to pay your contribution'),await howToPay(),h('p',{},h('a',{href:'#/mycharges'},'Open My contributions to pay'))));
   const recs=await all('records','visible_to_members=is.true&order=record_date.desc');
+  const waiting=me.super?await all('profiles','approved=is.false'):[];
+  if(waiting.length) cards.unshift(h('div',{class:'card'},h('h2',{},'Accounts waiting for your approval: '+waiting.length),h('a',{href:'#/users'},'Open Users & roles')));
   el.replaceChildren(topbar('Welcome, '+(profile?.full_name||session.user.email)),...cards,
     !me.member_id&&!me.employee_id&&!me.roles.length?h('div',{class:'card'},'Your account has been created. An administrator now needs to give you a role or link you to your member or staff record.'):null,
     h('div',{class:'card'},h('h2',{},'Announcements'),ann.length?ann.map(a=>h('div',{},h('h3',{},a.title+' · '+a.publish_date),h('p',{style:'white-space:pre-wrap'},a.body))):'No announcements.'),
@@ -529,6 +535,7 @@ for(const [k,m] of Object.entries(M)) PAGES[k]={title:m.title,show:()=>can(m.per
 
 async function route(){
   if(!me) return;
+  if(me.approved===false) return waitingScreen();
   const all_={...SELF,...PAGES};
   let key=location.hash.slice(2); if(!all_[key]?.show()) key='home';
   const link=k=>h('a',{href:'#/'+k,class:k===key?'on':''},all_[k].title);
@@ -580,8 +587,15 @@ async function start(){
     me=await rpc('my_access');
     profile=(await all('profiles','id=eq.'+session.user.id))[0];
     if(me.needs_setup) return setupScreen();
+    if(me.approved===false) return waitingScreen();
     await route();
   }catch(e){ if(!session) return; fail(e); $app.replaceChildren(h('div',{class:'card'},h('p',{},'Could not load: '+e.message),h('button',{onclick:start},'Try again'),h('button',{onclick:signOut},'Sign out'))) }
+}
+function waitingScreen(){
+  document.querySelectorAll('dialog').forEach(d=>d.close());
+  $app.replaceChildren(h('div',{class:'auth'},h('div',{class:'box'},h('div',{style:'padding:28px'},h('img',{src:'img/logo.png',alt:'Terraviva',style:'max-width:220px'}),
+    h('h2',{},'Waiting for approval'),h('p',{},'Your account ('+(profile?.email||session.user.email)+') has been created. You can use the system after the administrator approves it.'),
+    h('div',{class:'row'},h('button',{class:'primary',onclick:async()=>{await start(); if(me&&me.approved===false) toast('Not approved yet')}},'Check again'),h('button',{onclick:signOut},'Sign out'))))));
 }
 window.addEventListener('hashchange',()=>{ if(!location.hash.includes('access_token')) route() });
 (function boot(){
