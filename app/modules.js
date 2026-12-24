@@ -70,7 +70,7 @@ const M = {
     ['outcome','Meeting outcome','area'],['follow_up','Follow-up required','bool'],['follow_up_date','Follow-up date','date'],['remarks','Remarks','area']]},
   employees: {title:'Employees', perm:'hr', table:'employees', files:true, import:true, order:'full_name.asc',
     cols:['employee_no','full_name','position','department_id','employment_type','status'], fields:[
-    ['full_name*','Full name'],['gender','Gender',G],['phone','Phone'],['email','Email','email'],['address','Address'],
+    ['employee_no','Staff code (blank = generated)'],['full_name*','Full name'],['gender','Gender',G],['phone','Phone'],['email','Email','email'],['address','Address'],
     ['department_id','Department','ref:departments'],['position','Position'],['employment_type','Employment type',['Permanent','Contract','Part-time','Volunteer','Intern']],
     ['employment_date','Employment date','date'],['supervisor_id','Supervisor','ref:employees'],['status','Employment status',['Active','On Leave','Suspended','Left']],
     ['qualifications','Qualifications','area'],['job_description','Job description','area'],['training_records','Training records','area'],
