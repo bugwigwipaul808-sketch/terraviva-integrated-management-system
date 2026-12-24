@@ -20,6 +20,10 @@ const M = {
     ['charge_id*','Contribution being paid','ref:charge_balances'],['amount*','Amount paid','money'],['payment_date*','Payment date','date'],
     ['method*','Payment method','lookup:payment_method'],['reference','Transaction reference'],['remarks','Remarks','area']],
     show:{member_id:['Member','ref:members']}},
+  accounts: {title:'Payment numbers', perm:'contributions', table:'payment_accounts', order:'type.asc,provider.asc',
+    cols:['type','provider','account_number','account_name','active'], fields:[
+    ['type*','Type',['Mobile Money','Lipa Number','Bank']],['provider*','Network or bank (M-Pesa, Mixx by Yas, Airtel Money, CRDB ...)'],
+    ['account_number*','Phone, Lipa or account number'],['account_name*','Registered name'],['active','Show to members','bool'],['instructions','How to pay','area']]},
   income: {title:'Income', perm:'finance', table:'income', files:true, order:'date_received.desc',
     cols:['ref_no','category','source','amount','date_received','status'], fields:[
     ['category*','Income category','lookup:income_category'],['amount*','Amount','money'],['date_received*','Date received','date'],
@@ -129,7 +133,7 @@ const M = {
 };
 const NAV = [
   ['Overview',['dashboard','orgreports']],
-  ['Membership & finance',['members','charges','payments','income','expenses','budgets']],
+  ['Membership & finance',['members','charges','payments','accounts','income','expenses','budgets']],
   ['Secretary office',['correspondence','meetings','records','tasks','visitors','announcements']],
   ['People',['employees','leave','attendance','reports','departments']],
   ['Programmes',['projects','activities','stakeholders','assets','procurement']],
