@@ -203,6 +203,19 @@ const table = (heads,rows) => h('div',{class:'scroll'},h('table',{},h('thead',{}
   h('tbody',{},rows.length?rows.map(r=>h('tr',{},r.map(c=>h('td',{},c??'')))):h('tr',{},h('td',{colspan:heads.length},'No records yet.')))));
 const topbar = (title,...btns) => h('div',{class:'top'},h('div',{class:'row'},h('button',{class:'menu',onclick:()=>document.querySelector('.shell').classList.toggle('open')},'☰'),h('h1',{},title)),h('div',{class:'row'},btns));
 
+/* ---------- profile pictures ---------- */
+function avatar(url,name,size=36){
+  const box=`width:${size}px;height:${size}px`;
+  if(url&&/^https:/.test(url)) return h('img',{class:'avatar',style:box,src:url.replace('/image/upload/',`/image/upload/c_fill,g_face,w_${size*2},h_${size*2},f_auto,q_auto/`),alt:name||''});
+  return h('span',{class:'avatar',style:box},(name||'?').split(/\s+/).slice(0,2).map(w=>w[0]).join('').toUpperCase());
+}
+function photoButton(){
+  const input=h('input',{type:'file',accept:'image/*',style:'display:none',onchange:async ev=>{
+    const file=ev.target.files[0]; if(!file) return;
+    try{ toast('Uploading…'); const url=await uploadPicture(file); await rpc('set_my_photo',{url}); profile.photo=url; toast('Profile picture saved'); await route() }catch(e){ fail(e) } }});
+  return [h('button',{onclick:()=>input.click()},profile?.photo?'Change my picture':'Add my picture'),input];
+}
+
 /* ---------- generic register ---------- */
 // opt: {title, filter, mine, allowNew, allowEdit(row), defaults, hide[], actions(row,reload)}
 async function register(el,key,opt={}){
@@ -221,7 +234,7 @@ async function register(el,key,opt={}){
     if(c==='submitted_at') return new Date(v).toLocaleDateString();
     if(typeof v==='boolean') return v?'Yes':'No';
     return String(v) };
-  const cell=(r,c)=>c==='attachments'?fileLinks(r[c]):/status$/.test(c)&&r[c]?tag(r[c]):text(r,c);
+  const cell=(r,c)=>c==='full_name'&&(key==='members'||key==='employees')?h('div',{class:'who'},avatar(r.photo,r.full_name),h('span',{},r.full_name)):c==='attachments'?fileLinks(r[c]):/status$/.test(c)&&r[c]?tag(r[c]):text(r,c);
   const mayNew=opt.allowNew ?? (!opt.mine&&can(m.perm,'create'));
   const mayEdit=r=>opt.allowEdit?opt.allowEdit(r):!opt.mine&&can(m.perm,'edit');
   const formFields=opt.formFields?fields.filter(f=>opt.formFields.includes(f.key)):fields.filter(f=>!(opt.hide||[]).includes(f.key));
@@ -468,7 +481,7 @@ async function users(el){
   const staffCode=u=>h('div',{},h('b',{},u.staff_code||'—'),
     u.staff_code&&P.some(x=>x.id!==u.id&&x.staff_code===u.staff_code)?h('div',{},h('span',{class:'tag b'},'Duplicate code')):null,
     me.super?h('div',{},h('button',{class:'link',onclick:()=>{const c=prompt('Staff code for '+u.email+':',u.staff_code||''); if(c!==null) run(()=>rpc('set_staff_code',{uid:u.id,code:c}))()}},'Edit')):null);
-  const userRows=[...P].sort((a,b)=>!!a.approved-!!b.approved).map(u=>[h('div',{},u.full_name,h('br'),h('small',{},u.email)), staffCode(u), access(u),
+  const userRows=[...P].sort((a,b)=>!!a.approved-!!b.approved).map(u=>[h('div',{class:'who'},avatar(u.photo,u.full_name),h('div',{},u.full_name,h('br'),h('small',{},u.email))), staffCode(u), access(u),
     h('div',{},ur.filter(x=>x.user_id===u.id).map(x=>h('div',{},tag(roles.find(r=>r.id===x.role_id)?.name||'?'),can('users','delete')?h('button',{class:'link bad',title:'Remove role',onclick:()=>{if(confirm('Remove this role?'))run(()=>remove('user_roles',`user_id=eq.${u.id}&role_id=eq.${x.role_id}`))()}},'✕'):null)),
       can('users','create')?h('select',{onchange:ev=>ev.target.value&&run(()=>insert('user_roles',{user_id:u.id,role_id:ev.target.value}))()},h('option',{value:''},'+ add role'),
         roles.filter(r=>(me.super||!r.is_super)&&!ur.some(x=>x.user_id===u.id&&x.role_id===r.id)).map(r=>h('option',{value:r.id},r.name))):null),
@@ -507,17 +520,19 @@ async function portal(el){
   const recs=await all('records','visible_to_members=is.true&order=record_date.desc');
   const waiting=me.super?await all('profiles','approved=is.false'):[];
   if(waiting.length) cards.unshift(h('div',{class:'card'},h('h2',{},'Accounts waiting for your approval: '+waiting.length),h('a',{href:'#/users'},'Open Users & roles')));
-  el.replaceChildren(topbar('Welcome, '+(profile?.full_name||session.user.email)+(profile?.staff_code?' · '+profile.staff_code:'')),...cards,
+  el.replaceChildren(...[topbar('Welcome, '+(profile?.full_name||session.user.email)+(profile?.staff_code?' · '+profile.staff_code:'')),
+    h('div',{class:'card who'},avatar(profile?.photo,profile?.full_name,96),h('div',{},h('h2',{},profile?.full_name||''),h('p',{},[profile?.staff_code,me.roles.join(', ')].filter(Boolean).join(' · ')),photoButton())),
+    ...cards,
     !me.member_id&&!me.employee_id&&!me.roles.length?h('div',{class:'card'},'Your account has been created. An administrator now needs to give you a role or link you to your member or staff record.'):null,
     h('div',{class:'card'},h('h2',{},'Announcements'),ann.length?ann.map(a=>h('div',{},h('h3',{},a.title+' · '+a.publish_date),h('p',{style:'white-space:pre-wrap'},a.body))):'No announcements.'),
-    recs.length?h('div',{class:'card'},h('h2',{},'Approved documents'),recs.map(r=>h('div',{},h('strong',{},r.title),' · '+r.type,fileLinks(r.attachments)))):null);
+    recs.length?h('div',{class:'card'},h('h2',{},'Approved documents'),recs.map(r=>h('div',{},h('strong',{},r.title),' · '+r.type,fileLinks(r.attachments)))):null].flat().filter(Boolean));
 }
 
 /* pages for a person's own records */
 const SELF = {
   home:{title:'Home',show:()=>true,draw:portal},
   myprofile:{title:'My membership',show:()=>me.member_id,draw:el=>register(el,'members',{title:'My membership',mine:true,filter:'id=eq.'+me.member_id,
-    allowEdit:()=>true,formFields:['phone','email','address','occupation','education','skills','emergency_contact','region','district','country']})},
+    allowEdit:()=>true,formFields:[...(can('members','edit')?['member_no']:[]),'phone','email','address','occupation','education','skills','emergency_contact','region','district','country']})},
   mycharges:{title:'My contributions',show:()=>me.member_id,draw:el=>register(el,'charges',{title:'My contributions',mine:true,filter:'member_id=eq.'+me.member_id,hide:['member_name']})},
   mypayments:{title:'My payments & receipts',show:()=>me.member_id,draw:el=>register(el,'payments',{title:'My payments & receipts',mine:true,filter:'member_id=eq.'+me.member_id,hide:['member_id','charge_id']})},
   mystaff:{title:'My staff profile',show:()=>me.employee_id,draw:el=>register(el,'employees',{title:'My staff profile',mine:true,filter:'id=eq.'+me.employee_id})},
@@ -544,7 +559,7 @@ async function route(){
   const link=k=>h('a',{href:'#/'+k,class:k===key?'on':''},all_[k].title);
   const group=(name,keys)=>{const v=keys.filter(k=>all_[k].show()); return v.length?[h('div',{class:'group'},name),v.map(link)]:null};
   const main=h('main',{},h('p',{},'Loading…'));
-  const nav=h('nav',{},h('img',{src:'img/logo.png',alt:'Terraviva'}),group('My portal',Object.keys(SELF)),NAV.map(([n,k])=>group(n,k)),
+  const nav=h('nav',{},h('img',{src:'img/logo.png',alt:'Terraviva'}),h('a',{href:'#/home',class:'who'},avatar(profile?.photo,profile?.full_name,44),h('span',{},profile?.full_name||session.user.email)),group('My portal',Object.keys(SELF)),NAV.map(([n,k])=>group(n,k)),
     h('div',{class:'group'},me.roles.join(', ')||'No role'),h('a',{href:'#',onclick:e=>{e.preventDefault();changePassword()}},'Change password'),h('a',{href:'#',onclick:e=>{e.preventDefault();signOut()}},'Sign out'),installButton());
   document.querySelectorAll('dialog').forEach(d=>d.close());
   $app.replaceChildren(h('div',{class:'shell'},nav,main));
