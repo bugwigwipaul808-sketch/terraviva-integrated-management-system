@@ -216,6 +216,77 @@ function photoButton(){
   return [h('button',{onclick:()=>input.click()},profile?.photo?'Change my picture':'Add my picture'),input];
 }
 
+/* ---------- signatures ---------- */
+const DOC_TYPES={meetings:'meeting',records:'record',correspondence:'correspondence',reports:'report'};
+const sigImg=(src,cls='sig')=>h('img',{class:cls,src,alt:'Signature'});
+function shrink(source,w,h_){
+  const k=Math.min(1,600/w,240/h_), c=h('canvas',{width:Math.round(w*k),height:Math.round(h_*k)});
+  c.getContext('2d').drawImage(source,0,0,c.width,c.height); return c.toDataURL('image/png');
+}
+const fileToSignature=file=>new Promise((ok,no)=>{ const i=new Image();
+  i.onload=()=>{ ok(shrink(i,i.width,i.height)); URL.revokeObjectURL(i.src) }; i.onerror=()=>no(new Error(file.name+' is not a picture')); i.src=URL.createObjectURL(file) });
+function drawPad(title,save){
+  const c=h('canvas',{width:600,height:220,class:'pad'}), x=c.getContext('2d'); let down=false, used=false;
+  x.lineWidth=3; x.lineCap='round'; x.lineJoin='round'; x.strokeStyle='#10207a';
+  const at=e=>{ const r=c.getBoundingClientRect(); return [(e.clientX-r.left)*c.width/r.width,(e.clientY-r.top)*c.height/r.height] };
+  c.addEventListener('pointerdown',e=>{ down=true; c.setPointerCapture(e.pointerId); x.beginPath(); x.moveTo(...at(e)) });
+  c.addEventListener('pointermove',e=>{ if(!down) return; x.lineTo(...at(e)); x.stroke(); used=true });
+  c.addEventListener('pointerup',()=>down=false);
+  const d=modal(title,h('div',{},h('p',{},'Sign inside the box with your finger or mouse.'),c,h('div',{class:'actions'},
+    h('button',{onclick:()=>d.close()},'Cancel'),h('button',{onclick:()=>{x.clearRect(0,0,600,220);used=false}},'Clear'),
+    h('button',{class:'primary',onclick:async()=>{ if(!used) return toast('Please sign first',true); try{ await save(c.toDataURL('image/png')); d.close() }catch(e){ fail(e) } }},'Save signature'))));
+}
+// view and change the stored signature of one employee
+async function signatureBox(emp,name,after){
+  const [row]=await all('signatures','employee_id=eq.'+emp), own=emp===me.employee_id;
+  const done=async()=>{ toast('Signature saved'); await after() };
+  const save=async img=>{ await rpc('set_signature',{emp,img}); await done() };
+  const file=h('input',{type:'file',accept:'image/*',style:'display:none',onchange:async e=>{ try{ if(e.target.files[0]) await save(await fileToSignature(e.target.files[0])) }catch(err){ fail(err) } }});
+  return h('div',{},row?h('div',{},sigImg(row.image,'sig big'),h('p',{},tag(row.confirmed?'Confirmed by owner':'Waiting for owner to confirm'))):h('p',{},'No signature stored yet.'),
+    h('div',{class:'row noprint'},
+      own&&row&&!row.confirmed?h('button',{class:'primary',onclick:async()=>{ if(!confirm('Is this your signature? Once confirmed it will be used on certificates, receipts and documents you sign.')) return; try{ await rpc('confirm_signature'); await done() }catch(e){ fail(e) } }},'Yes, this is my signature'):null,
+      h('button',{onclick:()=>drawPad('Signature · '+name,save)},row?'Draw again':'Draw signature'),
+      h('button',{onclick:()=>file.click()},'Upload picture'),file,
+      row?h('button',{class:'bad',onclick:async()=>{ if(!confirm('Delete this stored signature?')) return; try{ await rpc('delete_signature',{emp}); await after() }catch(e){ fail(e) } }},'Delete'):null));
+}
+async function employeeSignature(r){
+  const box=h('div'), draw=async()=>box.replaceChildren(await signatureBox(r.id,r.full_name,draw));
+  await draw(); modal('Signature · '+r.full_name,box);
+}
+function bulkSignatures(reload){
+  const input=h('input',{type:'file',accept:'image/png,image/jpeg',multiple:true,style:'display:none',onchange:async e=>{
+    try{ const emps=await all('employees'), done=[], skipped=[];
+      for(const f of e.target.files){ const code=f.name.replace(/\.[^.]+$/,'').trim().toUpperCase(), emp=emps.find(x=>x.employee_no===code);
+        if(!emp){ skipped.push(f.name); continue } await rpc('set_signature',{emp:emp.id,img:await fileToSignature(f)}); done.push(code) }
+      toast(`Saved ${done.length} signature(s)`+(skipped.length?'. No matching staff code: '+skipped.join(', '):''),!!skipped.length); reload() }catch(err){ fail(err) } }});
+  return [h('button',{onclick:()=>input.click()},'Upload signatures'),input];
+}
+// signature sheet of one meeting, record, letter or report
+async function signatureSheet(key,doc){
+  const type=DOC_TYPES[key], perm=type==='report'?'reports':'secretary', manage=can(perm,'create')||can(perm,'edit');
+  const title=doc.title||doc.subject||doc.reference_no||'Monthly report';
+  const box=h('div');
+  const draw=async()=>{
+    const [rows,staff]=await Promise.all([all('doc_signatures',`doc_type=eq.${type}&doc_id=eq.${doc.id}&order=created_at`), manage?rpc('staff_directory'):[]]);
+    const act=fn=>async()=>{ try{ await fn(); await draw() }catch(e){ fail(e) } };
+    const add=args=>rpc('request_signature',{t:type,d:doc.id,...args});
+    const pick=h('select',{onchange:e=>e.target.value&&act(()=>add({emp:e.target.value}))()},h('option',{value:''},'+ add a person'),
+      staff.filter(p=>!rows.some(r=>r.employee_id===p.id)).map(p=>h('option',{value:p.id},p.full_name)));
+    box.replaceChildren(
+      table(['No.','Names','Title','Signature'],rows.map((r,i)=>[i+1,r.signer_name,r.signer_title||'',h('div',{},
+        r.image?[sigImg(r.image),h('small',{},`${r.method} · ${new Date(r.signed_at).toLocaleDateString('en-GB')}`)]:h('small',{},'Not signed yet'),
+        h('div',{class:'row noprint'},
+          !r.image&&r.employee_id&&r.employee_id===me.employee_id?h('button',{class:'small good',onclick:act(async()=>{ if(confirm('Sign "'+title+'" with your stored signature?')) await rpc('sign_mine',{row_id:r.id}) })},'Sign'):null,
+          !r.image&&manage?h('button',{class:'small',onclick:()=>drawPad(r.signer_name+' signs here',async img=>{ await rpc('sign_on_screen',{row_id:r.id,img}); await draw() })},'Sign on this screen'):null,
+          me.super||(!r.image&&manage)?h('button',{class:'small bad',onclick:act(async()=>{ if(confirm('Remove '+r.signer_name+' from this sheet?')) await rpc('remove_signer',{row_id:r.id}) })},'Remove'):null))])),
+      manage?h('div',{class:'row noprint',style:'margin-top:10px'},pick,
+        h('button',{onclick:act(async()=>{ for(const p of staff) if(!rows.some(r=>r.employee_id===p.id)) await add({emp:p.id}) })},'Add all staff'),
+        h('button',{onclick:act(async()=>{ const name=prompt('Name of the person (not in staff list):'); if(!name?.trim()) return; const ttl=prompt('Title:')||''; await add({name,title:ttl}) })},'Add a guest')):null);
+  };
+  await draw();
+  paper((key==='meetings'?'ATTENDANCE · ':'SIGNATURES · ')+title,h('div',{},doc.meeting_date||doc.record_date?h('p',{},doc.meeting_date||doc.record_date):null,box));
+}
+
 /* ---------- generic register ---------- */
 // opt: {title, filter, mine, allowNew, allowEdit(row), defaults, hide[], actions(row,reload)}
 async function register(el,key,opt={}){
@@ -278,6 +349,7 @@ async function register(el,key,opt={}){
     mayNew?h('button',{class:'primary',onclick:()=>edit()},'+ New'):null,
     key==='charges'&&!opt.mine&&can('contributions','create')?h('button',{class:'good',onclick:()=>bulk(reload)},'Charge all active members'):null,
     importer?[h('button',{onclick:()=>importer.click()},'Import spreadsheet'),importer]:null,
+    key==='employees'&&me.super&&!opt.mine?bulkSignatures(reload):null,
     h('button',{onclick:()=>csv(key,cols.map(label),visible.map(r=>cols.map(c=>['money'].includes(shown.find(f=>f.key===c)?.type)||['amount_paid','balance','actual','remaining'].includes(c)?r[c]:text(r,c))))},'Export spreadsheet'),
     h('button',{onclick:()=>print()},'Print')),body);
   draw();
@@ -297,6 +369,8 @@ function actions(key,r,reload,opt){
   const set=(t,v,msg)=>async()=>{ if(msg&&!confirm(msg)) return; await update(t,'id=eq.'+r.id,v); toast('Updated'); reload() };
   const note=(t,status)=>async()=>{ const n=prompt('Notes for the employee:'); if(n===null) return; await update(t,'id=eq.'+r.id,{status,review_notes:n}); reload() };
   const out=[];
+  if(DOC_TYPES[key]) out.push(b('Signatures',()=>signatureSheet(key,r)));
+  if(key==='employees'&&me.super&&!opt.mine) out.push(b('Signature',()=>employeeSignature(r)));
   if(key==='charges'){
     if(!opt.mine&&can('contributions','create')&&Number(r.balance)>0) out.push(b('Record payment',()=>form({title:'Record payment · '+r.member_name,perm:'contributions',
       row:{charge_id:r.id,amount:r.balance,payment_date:today()},fields:fieldsOf(M.payments),onSave:async v=>{await insert('contribution_payments',v);reload()}}),'good'));
@@ -365,9 +439,11 @@ function paper(title,content){
 }
 async function receipt(p){
   const [[m],[c]]=await Promise.all([all('members','id=eq.'+p.member_id),all('contribution_charges','id=eq.'+p.charge_id)]);
-  paper('OFFICIAL RECEIPT',table(['Item','Detail'],[['Receipt number',p.receipt_no],['Member name',m.full_name],['Member number',m.member_no],
+  const by=await rpc('receipt_signature',{payment:p.id}).catch(()=>null);
+  paper('OFFICIAL RECEIPT',h('div',{},table(['Item','Detail'],[['Receipt number',p.receipt_no],['Member name',m.full_name],['Member number',m.member_no],
     ['Contribution',`${c.category} ${c.period}`],['Amount paid',money(p.amount)],['Payment date',p.payment_date],['Payment method',p.method],
-    ['Transaction reference',p.reference||'—'],['Verification status',`Verified on ${new Date(p.verified_at).toLocaleDateString()}`]]));
+    ['Transaction reference',p.reference||'—'],['Verification status',`Verified on ${new Date(p.verified_at).toLocaleDateString()}`]]),
+    by?.image?h('div',{class:'signers one'},h('div',{class:'signer'},sigImg(by.image),h('div',{class:'sigline'}),h('strong',{},by.name),h('span',{},'Verified by'))):null));
 }
 async function statement(m){
   const c=await all('charge_balances','member_id=eq.'+m.id+'&cancelled=is.false&order=created_at');
@@ -377,15 +453,12 @@ async function statement(m){
       [h('strong',{},'TOTAL'),'',sum('expected_amount'),sum('amount_paid'),sum('balance')]])));
 }
 async function certificate(m){
-  // names of the signing officers, taken from the accounts that hold those roles (left blank if unknown)
-  let holder=()=>'';
-  try{ const [roles,ur,people]=await Promise.all([all('roles'),all('user_roles'),all('profiles','approved=is.true')]);
-    holder=match=>{ const r=roles.find(match), u=r&&ur.find(x=>x.role_id===r.id); return people.find(p=>p.id===u?.user_id)?.full_name||'' };
-  }catch(e){}
-  const signer=(name,title)=>h('div',{class:'signer'},h('div',{class:'sigline'}),h('strong',{},name||'\u00a0'),h('span',{},title));
+  // the signing officers come from the accounts holding those roles; their signature appears once they have confirmed it
+  const sigs=await rpc('certificate_signatures').catch(()=>null)||{};
+  const signer=(who,title)=>h('div',{class:'signer'},h('div',{class:'sigspace'},who?.image?sigImg(who.image):null),h('div',{class:'sigline'}),h('strong',{},who?.name||'\u00a0'),h('span',{},title));
   paper('CERTIFICATE OF MEMBERSHIP',h('div',{},h('p',{},'This is to certify that'),h('h1',{},m.full_name),
     h('p',{},`is a registered ${m.category||'member'} of Terraviva.`),h('p',{},`Member number: ${m.member_no} · Registered: ${m.registration_date||'—'}${m.expiry_date?' · Valid until: '+m.expiry_date:''}`),
-    h('div',{class:'signers'},signer(holder(r=>r.name==='Executive Secretary'),'Executive Secretary'),signer(holder(r=>r.is_super),'Founder & Chief Executive Officer (CEO)'))));
+    h('div',{class:'signers'},signer(sigs.secretary,'Executive Secretary'),signer(sigs.ceo,'Founder & Chief Executive Officer (CEO)'))));
 }
 
 /* ---------- pages ---------- */
@@ -524,6 +597,13 @@ async function portal(el){
   }
   if(me.member_id) cards.push(h('div',{class:'card'},h('h2',{},'How to pay your contribution'),await howToPay(),h('p',{},h('a',{href:'#/mycharges'},'Open My contributions to pay'))));
   const recs=await all('records','visible_to_members=is.true&order=record_date.desc');
+  if(me.employee_id){
+    const again=()=>route();
+    const asked=await rpc('my_signature_requests')||[];
+    if(asked.length) cards.push(h('div',{class:'card'},h('h2',{},'Waiting for your signature: '+asked.length),asked.map(q=>h('details',{},h('summary',{},nice(q.type)+' · '+String(q.body||'').split('\n')[0].slice(0,90)),
+      h('p',{style:'white-space:pre-wrap'},q.body),h('button',{class:'good',onclick:async()=>{ if(!confirm('Sign this '+q.type+' with your stored signature?')) return; try{ await rpc('sign_mine',{row_id:q.id}); toast('Signed'); again() }catch(e){ fail(e) } }},'Sign')))));
+    cards.push(h('div',{class:'card'},h('h2',{},'My signature'),await signatureBox(me.employee_id,profile?.full_name||'',again)));
+  }
   const waiting=me.super?await all('profiles','approved=is.false'):[];
   if(waiting.length) cards.unshift(h('div',{class:'card'},h('h2',{},'Accounts waiting for your approval: '+waiting.length),h('a',{href:'#/users'},'Open Users & roles')));
   el.replaceChildren(...[topbar('Welcome, '+(profile?.full_name||session.user.email)+(profile?.staff_code?' · '+profile.staff_code:'')),
