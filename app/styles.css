@@ -66,3 +66,10 @@ dialog .in{padding:20px}
  body.printing #app{display:none}
  dialog[open]{position:static;max-height:none;width:100%;overflow:visible}
 }
+
+.avatar{border-radius:50%;object-fit:cover;display:inline-flex;align-items:center;justify-content:center;background:var(--line);color:var(--dark);font-weight:700;flex:none}
+.who{display:flex;align-items:center;gap:10px}
+nav a.who{display:flex;margin-bottom:8px}
+nav a.who .avatar{font-size:15px;margin:0}
+nav img.avatar{width:44px}
+.card.who{gap:18px}
