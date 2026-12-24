@@ -376,10 +376,16 @@ async function statement(m){
     table(['Category','Period','Expected','Paid','Balance'],[...c.map(r=>[r.category,r.period,money(r.expected_amount),money(r.amount_paid),money(r.balance)]),
       [h('strong',{},'TOTAL'),'',sum('expected_amount'),sum('amount_paid'),sum('balance')]])));
 }
-function certificate(m){
+async function certificate(m){
+  // names of the signing officers, taken from the accounts that hold those roles (left blank if unknown)
+  let holder=()=>'';
+  try{ const [roles,ur,people]=await Promise.all([all('roles'),all('user_roles'),all('profiles','approved=is.true')]);
+    holder=match=>{ const r=roles.find(match), u=r&&ur.find(x=>x.role_id===r.id); return people.find(p=>p.id===u?.user_id)?.full_name||'' };
+  }catch(e){}
+  const signer=(name,title)=>h('div',{class:'signer'},h('div',{class:'sigline'}),h('strong',{},name||'\u00a0'),h('span',{},title));
   paper('CERTIFICATE OF MEMBERSHIP',h('div',{},h('p',{},'This is to certify that'),h('h1',{},m.full_name),
     h('p',{},`is a registered ${m.category||'member'} of Terraviva.`),h('p',{},`Member number: ${m.member_no} · Registered: ${m.registration_date||'—'}${m.expiry_date?' · Valid until: '+m.expiry_date:''}`),
-    h('p',{style:'margin-top:60px'},'_______________________      _______________________'),h('p',{},'Executive Secretary          Founder & Chief Executive Officer')));
+    h('div',{class:'signers'},signer(holder(r=>r.name==='Executive Secretary'),'Executive Secretary'),signer(holder(r=>r.is_super),'Founder & Chief Executive Officer (CEO)'))));
 }
 
 /* ---------- pages ---------- */
