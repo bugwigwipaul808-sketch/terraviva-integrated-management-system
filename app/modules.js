@@ -4,7 +4,7 @@ const G = ['Male','Female'];
 const M = {
   members: {title:'Members', perm:'members', table:'members', files:true, import:true, order:'created_at.desc',
     cols:['member_no','full_name','category','phone','district','status'], fields:[
-    ['full_name*','Full name'],['gender','Gender',G],['date_of_birth','Date of birth','date'],['nationality','Nationality'],
+    ['member_no*','Member number'],['full_name*','Full name'],['gender','Gender',G],['date_of_birth','Date of birth','date'],['nationality','Nationality'],
     ['country','Country'],['region','Region'],['district','District'],['phone','Phone number'],['email','Email','email'],
     ['address','Residential address'],['occupation','Occupation'],['education','Educational qualifications'],['skills','Professional skills'],
     ['category','Membership category','lookup:member_category'],['registration_date','Registration date','date'],['expiry_date','Membership expiry','date'],
