@@ -73,3 +73,6 @@ nav a.who{display:flex;margin-bottom:8px}
 nav a.who .avatar{font-size:15px;margin:0}
 nav img.avatar{width:44px}
 .card.who{gap:18px}
+.signers{display:flex;justify-content:space-between;gap:80px;margin-top:80px}
+.signer{flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;font-size:14px}
+.sigline{width:100%;border-top:1.5px solid currentColor;margin-bottom:4px}
