@@ -76,3 +76,10 @@ nav img.avatar{width:44px}
 .signers{display:flex;justify-content:space-between;gap:80px;margin-top:80px}
 .signer{flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;font-size:14px}
 .sigline{width:100%;border-top:1.5px solid currentColor;margin-bottom:4px}
+.sig{max-height:52px;max-width:180px;display:block;margin:0 auto}
+.sig.big{max-height:90px;max-width:280px;margin:0}
+.sigspace{height:60px;display:flex;align-items:flex-end;justify-content:center}
+.signers.one{max-width:280px;margin-left:auto;margin-right:auto;margin-top:30px}
+.pad{width:100%;border:1.5px dashed var(--line);border-radius:10px;background:#fff;touch-action:none;cursor:crosshair}
+.doc .sig{width:auto}.doc img.sig{width:auto}
+details{border-bottom:1px solid var(--line);padding:8px 0}summary{cursor:pointer;font-weight:600}
