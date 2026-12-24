@@ -158,7 +158,7 @@ async function form({title,fields,row={},perm,onSave,buttons}){
       el=h('select',{required:f.req},h('option',{value:''},'— select —'),opts.map(([val,l])=>h('option',{value:val},l)));
       el.value = v || (f.type==='select'&&!row.id?f.opts[0]:'');
     } else if(f.type==='area'){ el=h('textarea',{required:f.req}); el.value=v }
-    else if(f.type==='bool'){ el=h('input',{type:'checkbox'}); el.checked=!!v }
+    else if(f.type==='bool'){ el=h('input',{type:'checkbox'}); el.checked=!!(row[f.key] ?? f.key==='active') }
     else if(f.type==='file'){ el=h('input',{type:'file',multiple:f.key!=='photo',accept:C.cloudinary&&PICTURES.includes(f.key)?'image/*':null}) }
     else { el=h('input',{type:f.type==='money'||f.type==='number'?'number':f.type,step:f.type==='money'||f.type==='number'?'any':null,min:f.type==='money'?0:null,required:f.req}); el.value=f.type==='time'?String(v).slice(0,5):v }
     inputs[f.key]=el;
@@ -288,6 +288,9 @@ function actions(key,r,reload,opt){
     if(!opt.mine&&can('contributions','create')&&Number(r.balance)>0) out.push(b('Record payment',()=>form({title:'Record payment · '+r.member_name,perm:'contributions',
       row:{charge_id:r.id,amount:r.balance,payment_date:today()},fields:fieldsOf(M.payments),onSave:async v=>{await insert('contribution_payments',v);reload()}}),'good'));
   }
+  if(key==='charges'&&opt.mine&&Number(r.balance)>0&&!r.cancelled){
+    out.push(r.payment_status==='Under Verification'?tag('Waiting for Treasurer'):b('Pay',()=>pay(r,reload),'good'));
+  }
   if(key==='payments'){
     if(!opt.mine&&can('contributions','approve')&&r.status==='Under Verification') out.push(b('Verify',set('contribution_payments',{status:'Verified'},'Verify this payment and issue a receipt?'),'good'),b('Reject',set('contribution_payments',{status:'Rejected'},'Reject this payment?'),'bad'));
     if(!opt.mine&&can('contributions','approve')&&r.status==='Verified') out.push(b('Cancel',set('contribution_payments',{status:'Cancelled'},'Cancel this verified payment? This cannot be undone.'),'bad'));
@@ -320,6 +323,26 @@ function bulk(reload){
     ['p_category*','Contribution category','lookup:contribution_category'],['p_period*','Period (e.g. 2027-01)'],['p_amount*','Amount per member','money'],
     ['p_due*','Due date','date'],['p_member_category','Only this member category (optional)','lookup:member_category']]}),
     onSave:async v=>{ const n=await rpc('generate_charges',v); setTimeout(()=>toast(n+' member(s) charged'),50); reload() }}).catch(fail);
+}
+
+/* ---------- where to send money ---------- */
+async function howToPay(){
+  const list=await all('payment_accounts','active=is.true&order=type,provider');
+  if(!list.length) return h('p',{},'Payment numbers have not been added yet. Please contact the Treasurer.');
+  return h('div',{},list.map(a=>h('div',{class:'payto'},
+    h('div',{},h('small',{},`${a.type} · ${a.provider}`),h('b',{},a.account_number),h('div',{},'Name: '+a.account_name),
+      a.instructions?h('div',{style:'white-space:pre-wrap'},a.instructions):null),
+    h('button',{type:'button',class:'small',onclick:async()=>{ try{ await navigator.clipboard.writeText(a.account_number); toast('Number copied') }catch{ toast('Copy the number by hand',true) } }},'Copy'))));
+}
+async function pay(charge,reload){
+  const info=await howToPay();
+  const d=modal(`Pay · ${charge.category} ${charge.period}`,h('div',{},
+    h('p',{},'Balance: ',h('strong',{},money(charge.balance))),h('h3',{},'1. Send the money to one of these'),info,
+    h('h3',{},'2. Then tell the Treasurer you have paid'),
+    h('div',{class:'actions'},h('button',{onclick:()=>d.close()},'Close'),h('button',{class:'good',onclick:()=>{ d.close();
+      form({title:'I have paid',perm:'contributions',row:{amount:charge.balance,payment_date:today()},
+        fields:fieldsOf(M.payments).filter(f=>f.key!=='charge_id').map(f=>f.key==='reference'?{...f,req:true,label:'Transaction code from the payment message'}:f),
+        onSave:async v=>{ await insert('contribution_payments',{...v,charge_id:charge.id}); reload() }}).catch(fail) }},'I have paid'))));
 }
 
 /* ---------- printable documents ---------- */
@@ -473,6 +496,7 @@ async function portal(el){
       ['Overdue items',c.filter(r=>r.payment_status==='Overdue').length],['Next deadline',c.filter(r=>+r.balance>0&&r.due_date>=today()).map(r=>r.due_date).sort()[0]||'—']]
       .map(([l,v])=>h('div',{class:'stat'},h('b',{},v),h('span',{},l)))));
   }
+  if(me.member_id) cards.push(h('div',{class:'card'},h('h2',{},'How to pay your contribution'),await howToPay(),h('p',{},h('a',{href:'#/mycharges'},'Open My contributions to pay'))));
   const recs=await all('records','visible_to_members=is.true&order=record_date.desc');
   el.replaceChildren(topbar('Welcome, '+(profile?.full_name||session.user.email)),...cards,
     !me.member_id&&!me.employee_id&&!me.roles.length?h('div',{class:'card'},'Your account has been created. An administrator now needs to give you a role or link you to your member or staff record.'):null,
