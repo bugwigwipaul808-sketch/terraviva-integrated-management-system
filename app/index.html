@@ -2,16 +2,97 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<script>
+// Email links and the installed app belong to the management system, not this page.
+if(/access_token|error_code|type=recovery|^#\//.test(location.hash)||matchMedia('(display-mode: standalone)').matches) location.replace('system.html'+location.hash);
+</script>
 <meta name="theme-color" content="#027a7c">
-<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="img/app-apple.png">
-<title>Terraviva Integrated Management System</title>
-<meta name="description" content="Terraviva Integrated Management System: members, contributions, finance, projects and office records for Terraviva, Tanzania. Sustain, Restore, Thrive.">
+<title>Terraviva | Protecting Nature, Empowering Communities – Mwanza, Tanzania</title>
+<meta name="description" content="Terraviva is a non-profit organisation in Mwanza, Tanzania, working on climate resilience, sustainable agriculture, conservation, and youth and women empowerment.">
 <link rel="canonical" href="https://terraviva-integrated-management-sys.vercel.app/">
-<link rel="icon" href="img/icon.png"><link rel="stylesheet" href="styles.css">
+<link rel="icon" href="img/icon.png"><link rel="apple-touch-icon" href="img/app-apple.png">
+<meta property="og:title" content="Terraviva – Protecting Nature, Empowering Communities">
+<meta property="og:description" content="Terraviva is a non-profit organisation in Mwanza, Tanzania, working on climate resilience, sustainable agriculture, conservation, and youth and women empowerment.">
+<meta property="og:image" content="https://terraviva-integrated-management-sys.vercel.app/img/logo.png">
+<style>
+:root{--teal:#027a7c;--green:#4f8509;--dark:#0f3d20;--line:#dde6e0;--mute:#55665c}
+*{box-sizing:border-box}html{scroll-behavior:smooth}
+body{margin:0;font:16px/1.6 system-ui,Segoe UI,Roboto,sans-serif;color:#1d2b23;background:#fff}
+.wrap{max-width:1040px;margin:auto;padding:0 20px}
+header{position:sticky;top:0;background:#fff;border-bottom:1px solid var(--line);z-index:2}
+header .wrap{display:flex;align-items:center;gap:18px;padding-top:10px;padding-bottom:10px;flex-wrap:wrap}
+header b{color:var(--teal);letter-spacing:.08em;font-size:19px;margin-right:auto;display:flex;align-items:center;gap:8px}
+header b img{width:34px;height:34px;object-fit:contain}
+nav{display:flex;gap:16px}nav a{color:#1d2b23;text-decoration:none;font-size:14px}
+.btn{display:inline-block;background:var(--teal);color:#fff;text-decoration:none;border-radius:8px;padding:9px 18px;font-weight:600;border:2px solid var(--teal)}
+.btn.alt{background:#fff;color:var(--teal)}
+.hero{background:linear-gradient(160deg,#eef6f1,#e3f1f1);text-align:center;padding:48px 0}
+.hero img{width:220px;max-width:60%;mix-blend-mode:multiply}
+h1{font-size:clamp(28px,5vw,44px);line-height:1.15;color:var(--dark);margin:14px 0 8px}
+h2{font-size:26px;color:var(--dark);margin:0 0 16px}h3{font-size:17px;color:var(--teal);margin:0 0 6px;line-height:1.35}
+section{padding:44px 0;border-bottom:1px solid var(--line);scroll-margin-top:60px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:16px}
+article{border:1px solid var(--line);border-top:4px solid var(--green);border-radius:12px;padding:18px;background:#fff}article p{margin:6px 0}
+ul.chips{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:8px}ul.chips li{background:#e7f0ea;border-radius:99px;padding:6px 14px;font-size:14px}
+.note{color:var(--mute);font-size:14px}
+.tag{display:inline-block;background:#fdf0d5;border-radius:99px;padding:1px 10px;font-size:13px}
+footer{background:var(--dark);color:#fff;padding:32px 0;font-size:14px}footer a{color:#fff}
+@media(max-width:720px){nav{display:none}}
+</style>
 </head>
 <body>
-<div id="app">Loading…</div>
-<div id="toast" role="status"></div>
-<script src="config.js"></script><script src="modules.js"></script><script src="app.js"></script>
+<header><div class="wrap"><b><img src="img/icon.png" alt="">TERRAVIVA</b>
+<nav><a href="#about">About</a><a href="#work">Our work</a><a href="#programmes">Programmes</a><a href="#partners">Partners</a><a href="#contact">Contact</a></nav>
+<a class="btn" href="system.html">Login</a></div></header>
+<main>
+<div class="hero"><div class="wrap">
+<img src="img/logo.png" alt="Terraviva logo">
+<h1>Protecting Nature, Empowering Communities</h1>
+<p>Climate resilience • Sustainable agriculture • Conservation • Youth and women empowerment<br>Mwanza, Tanzania</p>
+<p><a class="btn" href="#contact">Partner with us</a> <a class="btn alt" href="#programmes">Our programmes</a></p>
+</div></div>
+
+<section id="about"><div class="wrap">
+<h2>About Terraviva</h2>
+<p>Terraviva is a non-governmental, non-profit organisation founded in December 2024 and registered in June 2025 (Registration No. 14NGO/R/9080). Our head office is in Nyakato, Ilemela District, Mwanza.</p>
+<div class="grid"><article><h3>Our vision</h3><p>Resilient communities living in harmony with nature and enjoying sustainable as well as dignified livelihoods.</p></article><article><h3>Our mission</h3><p>To solve problems related to climate change, particularly its negative impacts, by conserving ecosystems, promoting sustainable and climate-smart agriculture, improving community health outcomes and empowering youth and women as agents of inclusive and sustainable development.</p></article></div>
+<h3 style="margin-top:22px">Our values</h3><ul class="chips"><li>Environmental Stewardship</li><li>Community Empowerment and Participation</li><li>Transparency and Accountability</li><li>Gender Equality and Social Inclusion</li><li>Respect for Indigenous Knowledge</li><li>Innovation, Learning and Knowledge Sharing</li></ul>
+</div></section>
+
+<section id="work"><div class="wrap">
+<h2>What we do</h2><div class="grid"><article><h3>Climate Change Mitigation and Adaptation</h3><p>Tree planting, ecosystem restoration and climate-resilient livelihoods.</p></article><article><h3>Sustainable Agriculture</h3><p>Climate-smart and organic farming, and agroforestry.</p></article><article><h3>Environmental Conservation</h3><p>Community-based conservation of ecosystems, forests and water.</p></article><article><h3>Reproductive Health Education</h3><p>Awareness and menstrual hygiene support.</p></article><article><h3>Youth and Women Empowerment</h3><p>Skills, entrepreneurship and green enterprises.</p></article><article><h3>Education and Community Capacity Building</h3><p>Training and school environmental clubs.</p></article></div>
+<h3 style="margin-top:26px">Where we work</h3>
+<p>Eight districts of Mwanza Region. We plan to expand to Kagera, Geita and Shinyanga.</p>
+<ul class="chips"><li>Nyamagana</li><li>Ilemela</li><li>Buchosa</li><li>Magu</li><li>Sengerema</li><li>Misungwi</li><li>Ukerewe</li><li>Kwimba</li></ul>
+<h3 style="margin-top:22px">Who we serve</h3>
+<p>Smallholder farmers, youth and women-led groups, school communities, climate-affected households, and local leaders and environmental committees.</p>
+</div></section>
+
+<section id="programmes"><div class="wrap">
+<h2>Programmes</h2>
+<div class="grid">
+<article><h3>Adopt a Tree</h3><span class="tag">Planned 2026–2027, subject to funding</span>
+<p>A student-led, community-supported tree planting programme with Candle Shining Development. Phase I covers Ilemela and Nyamagana: 4,500 students, 30 schools and 1,000 trees, aiming at 80% survival.</p>
+<p><b>US$2 adopts one tree.</b></p></article>
+<article><h3>Empower Her</h3><span class="tag">Planned 2026–2027, subject to funding</span>
+<p>Reproductive health education with reusable sanitary pad packages, aiming to reach 3,500 girls in 50 schools.</p>
+<p><b>TZS 15,000 provides one package of four pads.</b></p></article>
+</div>
+<p><a class="btn" href="https://wa.me/255744211545">Support a programme on WhatsApp</a></p>
+</div></section>
+
+<section id="partners"><div class="wrap">
+<h2>Our partners</h2><div class="grid"><article><h3>Candle Shining Development (CSD)</h3><p>Registered non-profit organisation, Mwanza Region. Implementation partner for Adopt a Tree and Empower Her.</p></article><article><h3>Ujamaa Federation Group</h3><p>Community-based organisation, Mwanza Region, with grassroots experience in environmental protection and community training.</p></article><article><h3>PRIDO Sierra Leone</h3><p>International partner for South–South learning and knowledge exchange.</p></article></div>
+<p class="note">We welcome collaboration with local government, civil society, academic institutions and development partners.</p>
+</div></section>
+
+<section id="contact"><div class="wrap">
+<h2>Get in touch</h2>
+<p>To join, volunteer, partner with us or support our work:</p>
+<p><a class="btn" href="mailto:terraviva.org.est2024@gmail.com">Email us</a> <a class="btn alt" href="https://wa.me/255744211545">WhatsApp</a></p>
+<p>Email: terraviva.org.est2024@gmail.com<br>Phone / WhatsApp: <a href="tel:+255744211545">+255 744 211 545</a><br>Instagram: <a href="https://www.instagram.com/terraviva202412/">@terraviva202412</a><br>LinkedIn: Terraviva, Non-Profit Organization<br>Office: Gedeli Street, Nyakato Ward, Ilemela District, Mwanza, Tanzania</p>
+</div></section>
+</main>
+<footer><div class="wrap">© 2026 Terraviva · Sustain • Restore • Thrive · <a href="system.html">Staff and member login</a></div></footer>
 </body>
 </html>

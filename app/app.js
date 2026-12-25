@@ -436,6 +436,7 @@ async function pay(charge,reload){
 function paper(title,content){
   const d=modal('',h('div',{},h('div',{class:'doc'},h('img',{src:'img/logo.png',alt:'Terraviva'}),h('h2',{},title),content),
     h('div',{class:'actions noprint'},h('button',{onclick:()=>d.close()},'Close'),h('button',{class:'primary',onclick:()=>{document.body.classList.add('printing');print()}},'Download PDF / Print'))));
+  return d;
 }
 async function receipt(p){
   const [[m],[c]]=await Promise.all([all('members','id=eq.'+p.member_id),all('contribution_charges','id=eq.'+p.charge_id)]);
@@ -456,9 +457,20 @@ async function certificate(m){
   // the signing officers come from the accounts holding those roles; their signature appears once they have confirmed it
   const sigs=await rpc('certificate_signatures').catch(()=>null)||{};
   const signer=(who,title)=>h('div',{class:'signer'},h('div',{class:'sigspace'},who?.image?sigImg(who.image):null),h('div',{class:'sigline'}),h('strong',{},who?.name||'\u00a0'),h('span',{},title));
-  paper('CERTIFICATE OF MEMBERSHIP',h('div',{},h('p',{},'This is to certify that'),h('h1',{},m.full_name),
-    h('p',{},`is a registered ${m.category||'member'} of Terraviva.`),h('p',{},`Member number: ${m.member_no} · Registered: ${m.registration_date||'—'}${m.expiry_date?' · Valid until: '+m.expiry_date:''}`),
-    h('div',{class:'signers'},signer(sigs.secretary,'Executive Secretary'),signer(sigs.ceo,'Founder & Chief Executive Officer (CEO)'))));
+  const issued=new Date(), ref=`TV/CERT/${m.member_no}/${issued.getFullYear()}`;
+  const d=paper('CERTIFICATE OF MEMBERSHIP',h('div',{class:'cert-body'},
+    h('p',{},'This is to certify that'),h('h1',{},m.full_name),
+    h('p',{},'is a registered ',h('strong',{},m.category||'Member'),' of Terraviva, member number ',h('strong',{},m.member_no),'.'),
+    h('p',{class:'about'},'Terraviva is a non-governmental, non-profit organisation registered in Tanzania, working on climate resilience, sustainable agriculture, environmental conservation, and youth and women empowerment.'),
+    h('p',{class:'about'},'This certificate may be presented as a reference of membership. It can be verified with Terraviva by quoting the certificate number below.'),
+    h('div',{class:'signers'},signer(sigs.secretary,'Executive Secretary'),
+      h('div',{class:'issued'},h('span',{},'Date of issue'),h('strong',{},issued.toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'}))),
+      signer(sigs.ceo,'Founder & Chief Executive Officer (CEO)')),
+    h('div',{class:'cert-foot'},h('div',{},h('strong',{},'Certificate No. '+ref),' · Registration No. 14NGO/R/9080'),
+      h('div',{},'Gedeli Street, Nyakato Ward, Ilemela District, Mwanza, Tanzania · terraviva.org.est2024@gmail.com · +255 744 211 545'))));
+  d.classList.add('certificate');
+  // zero page margin stops the browser printing its own date, title, address and page number
+  d.append(h('style',{},'@page{size:A4 landscape;margin:0}'));
 }
 
 /* ---------- pages ---------- */

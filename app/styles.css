@@ -83,3 +83,25 @@ nav img.avatar{width:44px}
 .pad{width:100%;border:1.5px dashed var(--line);border-radius:10px;background:#fff;touch-action:none;cursor:crosshair}
 .doc .sig{width:auto}.doc img.sig{width:auto}
 details{border-bottom:1px solid var(--line);padding:8px 0}summary{cursor:pointer;font-weight:600}
+
+dialog.certificate{width:min(1040px,96vw)}
+.certificate .in>h2{display:none}
+.certificate .doc{max-width:none;border:3px solid var(--teal);outline:1.5px solid var(--green);outline-offset:-9px;border-radius:4px;padding:28px 40px;background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.certificate .doc>img{width:118px}
+.certificate .doc>h2{font-family:Georgia,'Times New Roman',serif;font-size:28px;letter-spacing:.08em;margin:6px 0 2px}
+.certificate p{margin:6px 0}
+.certificate .cert-body h1{font-family:Georgia,'Times New Roman',serif;font-size:32px;color:var(--teal);display:inline-block;border-bottom:1px solid var(--line);padding:0 30px 2px;margin:2px 0 4px}
+.certificate .about{font-size:13px;color:var(--mute);max-width:640px;margin-left:auto;margin-right:auto}
+.certificate .signers{gap:36px;margin-top:20px;align-items:flex-end}
+.issued{flex:0 0 190px;display:flex;flex-direction:column;gap:2px;font-size:13px;padding-bottom:20px}
+.cert-foot{border-top:1px solid var(--line);margin-top:18px;padding-top:8px;font-size:11.5px;color:var(--mute)}
+@media(max-width:640px){.certificate .doc{padding:20px 16px}.certificate .signers{flex-direction:column;align-items:stretch;gap:18px}.issued{flex:none;padding:0;order:3}}
+@media print{
+ dialog.certificate[open]{margin:0;padding:0;width:100%;max-width:none;height:99vh;overflow:hidden;border-radius:0}
+ .certificate .in{height:100%;padding:8mm}
+ .certificate .doc{height:100%;display:flex;flex-direction:column;justify-content:center;align-items:center;padding:6mm 14mm}
+ .certificate .cert-body{width:100%}
+ .certificate .signers{flex-direction:row;align-items:flex-end;gap:36px}
+ .issued{flex:0 0 190px;order:0;padding-bottom:20px}
+}
+@media print{.certificate .in>div{height:100%}dialog.certificate::backdrop{background:none}}
