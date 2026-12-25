@@ -105,3 +105,14 @@ dialog.certificate{width:min(1040px,96vw)}
  .issued{flex:0 0 190px;order:0;padding-bottom:20px}
 }
 @media print{.certificate .in>div{height:100%}dialog.certificate::backdrop{background:none}}
+
+.signer .by{font-weight:600}
+.receipt .doc table td{overflow-wrap:anywhere}
+@media print{
+ dialog.receipt[open]{margin:0;padding:0;width:100%;max-width:none;border-radius:0}
+ dialog.receipt::backdrop{background:none}
+ .receipt .in{padding:12mm 16mm}.receipt .in>h2{display:none}
+ .receipt .doc>img{width:110px}
+ .receipt .doc table{margin:10px 0;font-size:13px}.receipt .doc th,.receipt .doc td{padding:5px 8px}
+ .receipt .signers{margin-top:18px}.receipt .cert-foot{margin-top:16px}
+}
