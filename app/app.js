@@ -284,7 +284,9 @@ async function signatureSheet(key,doc){
         h('button',{onclick:act(async()=>{ const name=prompt('Name of the person (not in staff list):'); if(!name?.trim()) return; const ttl=prompt('Title:')||''; await add({name,title:ttl}) })},'Add a guest')):null);
   };
   await draw();
-  paper((key==='meetings'?'ATTENDANCE · ':'SIGNATURES · ')+title,h('div',{},doc.meeting_date||doc.record_date?h('p',{},doc.meeting_date||doc.record_date):null,box));
+  const d=paper((key==='meetings'?'ATTENDANCE · ':'SIGNATURES · ')+title,h('div',{},doc.meeting_date||doc.record_date?h('p',{},longDate(doc.meeting_date||doc.record_date)):null,box));
+  const sheetDoc=d.querySelector('.doc'), body=[...sheetDoc.childNodes];
+  d.classList.add('statement'); sheetDoc.append(...sheet(...body,h('div',{class:'print-only'},orgFoot())));
 }
 
 /* ---------- generic register ---------- */
@@ -332,7 +334,7 @@ async function register(el,key,opt={}){
       h('button',{class:'small',onclick:()=>details(m,r,shown,text,refs)},'View'),
       mayEdit(r)?h('button',{class:'small',onclick:()=>edit(r)},'Edit'):null,
       !opt.mine&&can(m.perm,'delete')?h('button',{class:'small bad',onclick:async()=>{ if(confirm('Delete this record permanently?')) try{await remove(m.table,'id=eq.'+r.id);reload()}catch(e){fail(e)} }},'Delete'):null)])),
-      h('small',{},`${visible.length} record(s)`), totals());
+      ...[h('small',{},`${visible.length} record(s)`), totals()].filter(Boolean));
   };
   search.oninput=draw; if(sf) sf.onchange=draw;
   const importer=m.import&&can(m.perm,'create')&&!opt.mine?h('input',{type:'file',accept:'.csv',style:'display:none',onchange:async ev=>{
@@ -345,13 +347,13 @@ async function register(el,key,opt={}){
       if(!confirm(`Import ${recs.length} record(s)?`)) return;
       await api(`/rest/v1/${m.table}?columns=${keys.join(',')}`,{method:'POST',body:recs,headers:{Prefer:'missing=default'}}); toast('Imported'); reload();
     }catch(e){ fail(e) } finally{ ev.target.value='' } }}):null;
-  el.replaceChildren(topbar(opt.title||m.title,search,sf,
+  el.replaceChildren(...sheet(topbar(opt.title||m.title,search,sf,
     mayNew?h('button',{class:'primary',onclick:()=>edit()},'+ New'):null,
     key==='charges'&&!opt.mine&&can('contributions','create')?h('button',{class:'good',onclick:()=>bulk(reload)},'Charge all active members'):null,
     importer?[h('button',{onclick:()=>importer.click()},'Import spreadsheet'),importer]:null,
     key==='employees'&&me.super&&!opt.mine?bulkSignatures(reload):null,
     h('button',{onclick:()=>csv(key,cols.map(label),visible.map(r=>cols.map(c=>['money'].includes(shown.find(f=>f.key===c)?.type)||['amount_paid','balance','actual','remaining'].includes(c)?r[c]:text(r,c))))},'Export spreadsheet'),
-    h('button',{onclick:()=>print()},'Print')),body);
+    h('button',{onclick:()=>print()},'Print')),body));
   draw();
 }
 async function details(m,r,shown){
@@ -361,6 +363,7 @@ async function details(m,r,shown){
     return [f?.label||nice(k), f?.type==='file'?fileLinks(v):f?.type==='ref'?R[k]?.find(o=>o[0]===v)?.[1]||'—':f?.type==='money'?money(v):h('div',{style:'white-space:pre-wrap'},String(v))] });
   const d=modal(m.title,h('div',{},table(['Field','Value'],rows),h('div',{class:'actions noprint'},
     h('button',{onclick:()=>{document.body.classList.add('printing');print()}},'Print / Save as PDF'),h('button',{class:'primary',onclick:()=>d.close()},'Close'))));
+  pageSheet(d);
 }
 
 /* ---------- workflow buttons ---------- */
@@ -433,6 +436,18 @@ async function pay(charge,reload){
 }
 
 /* ---------- printable documents ---------- */
+function pageSheet(d){
+  const box=d.querySelector('.in'), kids=[...box.childNodes];
+  d.classList.add('statement');
+  box.append(...sheet(h('img',{class:'print-only sheet-logo',src:'img/logo.png',alt:'Terraviva'}),...kids,h('div',{class:'print-only'},orgFoot())));
+}
+const longDate=v=>new Date(String(v).length===10?v+'T00:00:00':v).toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'});
+const orgFoot=()=>h('div',{class:'cert-foot'},h('div',{},h('strong',{},'Terraviva'),' · Registration No. 14NGO/R/9080'),
+  h('div',{},'Mwanza, Tanzania · terraviva.org.est2024@gmail.com · +255 744 211 545'));
+// Page margins are zero so the browser adds no date, title, address or page number of its own.
+// The empty table header and footer repeat on every page and give each one its margin.
+const sheet=(...content)=>[h('style',{},'@page{size:A4 portrait;margin:0}'),
+  h('table',{class:'sheet'},h('thead',{},h('tr',{},h('td',{}))),h('tbody',{},h('tr',{},h('td',{},...content))),h('tfoot',{},h('tr',{},h('td',{}))))];
 function paper(title,content){
   const d=modal('',h('div',{},h('div',{class:'doc'},h('img',{src:'img/logo.png',alt:'Terraviva'}),h('h2',{},title),content),
     h('div',{class:'actions noprint'},h('button',{onclick:()=>d.close()},'Close'),h('button',{class:'primary',onclick:()=>{document.body.classList.add('printing');print()}},'Download PDF / Print'))));
@@ -468,9 +483,12 @@ async function receipt(p){
 async function statement(m){
   const c=await all('charge_balances','member_id=eq.'+m.id+'&cancelled=is.false&order=created_at');
   const sum=k=>money(c.reduce((s,r)=>s+Number(r[k]),0));
-  paper('CONTRIBUTION STATEMENT',h('div',{},h('p',{},`${m.full_name} · ${m.member_no} · ${new Date().toLocaleDateString('en-GB')}`),
+  const d=paper('CONTRIBUTION STATEMENT',h('div',{},h('p',{},`${m.full_name} · ${m.member_no} · ${longDate(today())}`),
     table(['Category','Period','Expected','Paid','Balance'],[...c.map(r=>[r.category,r.period,money(r.expected_amount),money(r.amount_paid),money(r.balance)]),
       [h('strong',{},'TOTAL'),'',sum('expected_amount'),sum('amount_paid'),sum('balance')]])));
+  const doc=d.querySelector('.doc'), body=[...doc.childNodes];
+  d.classList.add('statement'); doc.append(...sheet(...body,orgFoot()));
+  return d;
 }
 async function certificate(m){
   // the signing officers come from the accounts holding those roles; their signature appears once they have confirmed it
@@ -526,7 +544,7 @@ async function dashboard(el){
     }catch(e){ fail(e) }
   }
   [from,to,dept,proj,mcat].forEach(x=>x.onchange=()=>{if(x===from||x===to)period.value='Custom';go()});
-  el.replaceChildren(topbar('Dashboard',period,from,to,dept,proj,mcat,h('button',{onclick:()=>print()},'Print')),out);
+  el.replaceChildren(...sheet(topbar('Dashboard',period,from,to,dept,proj,mcat,h('button',{onclick:()=>print()},'Print')),out));
   await go();
 }
 async function orgreports(el){
@@ -543,7 +561,7 @@ async function orgreports(el){
         ...(can('contributions')?(await all('contribution_payments','status=eq.Verified&'+rng('payment_date'))).map(r=>({d:r.payment_date,c:'Member contributions',a:+r.amount})):[])];
       const spend=()=>all('expenses','status=in.(Approved,Paid)&'+rng('date'));
       if(k==='Income statement'){ const i=await income(), e=await spend(), ti=i.reduce((s,r)=>s+r.a,0), te=e.reduce((s,r)=>s+ +r.amount,0);
-        heads=['Line','Amount']; rows=[...sum(i,r=>r.c,r=>r.a).map(([c,v])=>['Income: '+c,money(v)]),['TOTAL INCOME',money(ti)],
+        heads=['Item','Amount']; rows=[...sum(i,r=>r.c,r=>r.a).map(([c,v])=>['Income: '+c,money(v)]),['TOTAL INCOME',money(ti)],
           ...sum(e,r=>r.category,r=>r.amount).map(([c,v])=>['Expense: '+c,money(v)]),['TOTAL EXPENDITURE',money(te)],['SURPLUS / (DEFICIT)',money(ti-te)]] }
       if(k==='Expenditure report'){ heads=['Ref','Date','Category','Description','Amount','Status']; const e=await spend();
         rows=[...e.map(r=>[r.expense_no,r.date,r.category,r.description,money(r.amount),r.status]),['TOTAL','','','',money(e.reduce((s,r)=>s+ +r.amount,0)),'']] }
@@ -565,7 +583,17 @@ async function orgreports(el){
         rows=[...sum(v,r=>'Month: '+r.visit_date.slice(0,7),()=>1),...sum(v,r=>'Category: '+(r.category||'—'),()=>1),['TOTAL',v.length]] }
       if(k==='Project & beneficiary report'){ const p=await all('projects','order=name'); heads=['Project','Status','Progress','Target beneficiaries','Reached','Achievements','Challenges'];
         rows=p.map(x=>[x.name,x.status,x.progress+'%',x.target_beneficiaries,x.beneficiaries_reached,x.achievements,x.challenges]) }
-      out.replaceChildren(h('div',{class:'print-only'},h('img',{src:'img/logo.png',style:'width:140px'})),h('h2',{},`${k} · ${a} to ${b}`),table(heads,rows),
+      const officers=await rpc('report_officers').catch(()=>null)||{};
+      const money_report=['Income statement','Expenditure report','Cash flow','Project financial report','Contribution report'].includes(k);
+      const show=v=>/^\d{4}-\d{2}-\d{2}$/.test(v)?longDate(v):/^\d{4}-\d{2}$/.test(v)?new Date(v+'-01T00:00:00').toLocaleDateString('en-GB',{month:'long',year:'numeric'}):v;
+      const signer=(label,name,title)=>h('div',{class:'signer'},h('span',{class:'by'},label),h('div',{class:'sigspace'}),h('div',{class:'sigline'}),h('strong',{},name||'Name: ……………………'),h('span',{},title),h('span',{},'Date: ……………………'));
+      out.replaceChildren(...sheet(
+        h('div',{class:'report-head'},h('img',{class:'print-only',src:'img/logo.png',alt:'Terraviva'}),h('h2',{},k),h('p',{},`${longDate(a)} to ${longDate(b)}`)),
+        table(heads,rows.map(r=>r.map(show))),
+        h('div',{class:'print-only'},h('div',{class:'signers'},
+          signer('Prepared by:',money_report?officers.treasurer:profile?.full_name,money_report?'Treasurer':''),
+          signer('Approved by:',officers.ceo,'Founder & Chief Executive Officer (CEO)')),
+          h('p',{class:'printed'},'Date of issue: '+longDate(today())),orgFoot())),
         h('div',{class:'actions noprint'},h('button',{onclick:()=>csv(k,heads,rows)},'Export spreadsheet'),h('button',{class:'primary',onclick:()=>print()},'Print / Save as PDF')));
     }catch(e){ fail(e) }
   }
