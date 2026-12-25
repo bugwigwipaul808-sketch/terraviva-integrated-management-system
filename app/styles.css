@@ -116,3 +116,26 @@ dialog.certificate{width:min(1040px,96vw)}
  .receipt .doc table{margin:10px 0;font-size:13px}.receipt .doc th,.receipt .doc td{padding:5px 8px}
  .receipt .signers{margin-top:18px}.receipt .cert-foot{margin-top:16px}
 }
+
+.sheet,.sheet>tbody>tr>td,.sheet>thead>tr>td,.sheet>tfoot>tr>td{width:100%;border:0;padding:0;background:none}
+.report-head{text-align:center;margin-bottom:10px}.report-head img{width:120px}.report-head h2{font-size:20px;margin:6px 0 0}.report-head p{margin:2px 0;color:var(--mute)}
+.printed{text-align:center;font-size:13px;margin-top:14px}
+@media screen{.sheet>thead,.sheet>tfoot{display:none}.report-head .print-only{display:none}}
+@media print{
+ .sheet>thead>tr>td,.sheet>tfoot>tr>td{height:12mm}
+ .sheet>tbody>tr>td{padding:0 14mm}
+ .sheet table th,.sheet table td{padding:5px 8px;font-size:12.5px}
+ .sheet table tr,.sheet .signers{break-inside:avoid}
+ .sheet .signers{margin-top:22px;align-items:flex-start}
+ dialog.statement[open]{margin:0;padding:0;width:100%;max-width:none;border-radius:0}
+ dialog.statement::backdrop{background:none}
+ .statement .in{padding:0}.statement .in>h2{display:none}
+ .statement .doc{max-width:none}
+ .sheet-logo{display:block;width:100px;margin:0 auto 8px}
+ .statement .in h2{text-align:center}
+}
+.sheet{table-layout:fixed;border-collapse:collapse}
+.sheet>tbody>tr>td{vertical-align:top;border:0}
+.doc .sheet{margin:0}.doc .sheet>tbody>tr>td{text-align:center}
+.report-head img{margin:0 auto}
+@media print{.sheet .top .row:first-child{display:flex!important;justify-content:center;width:100%;margin-bottom:8px}}
