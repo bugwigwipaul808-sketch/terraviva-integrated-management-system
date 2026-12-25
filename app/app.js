@@ -438,13 +438,32 @@ function paper(title,content){
     h('div',{class:'actions noprint'},h('button',{onclick:()=>d.close()},'Close'),h('button',{class:'primary',onclick:()=>{document.body.classList.add('printing');print()}},'Download PDF / Print'))));
   return d;
 }
+function amountWords(value){
+  const ones=['','one','two','three','four','five','six','seven','eight','nine','ten','eleven','twelve','thirteen','fourteen','fifteen','sixteen','seventeen','eighteen','nineteen'];
+  const tens=['','','twenty','thirty','forty','fifty','sixty','seventy','eighty','ninety'];
+  const small=n=>n<20?ones[n]:n<100?tens[n/10|0]+(n%10?'-'+ones[n%10]:''):ones[n/100|0]+' hundred'+(n%100?' and '+small(n%100):'');
+  const words=n=>{ for(const [size,name] of [[1e9,'billion'],[1e6,'million'],[1e3,'thousand']]) if(n>=size) return words(Math.floor(n/size))+' '+name+(n%size?' '+words(n%size):''); return small(n) };
+  const total=Math.round(Number(value)*100), shillings=Math.floor(total/100), cents=total%100;
+  const t='Tanzanian shillings '+(words(shillings)||'zero')+(cents?' and '+words(cents)+' cents':'')+' only';
+  return t;
+}
 async function receipt(p){
   const [[m],[c]]=await Promise.all([all('members','id=eq.'+p.member_id),all('contribution_charges','id=eq.'+p.charge_id)]);
   const by=await rpc('receipt_signature',{payment:p.id}).catch(()=>null);
-  paper('OFFICIAL RECEIPT',h('div',{},table(['Item','Detail'],[['Receipt number',p.receipt_no],['Member name',m.full_name],['Member number',m.member_no],
-    ['Contribution',`${c.category} ${c.period}`],['Amount paid',money(p.amount)],['Payment date',p.payment_date],['Payment method',p.method],
-    ['Transaction reference',p.reference||'—'],['Verification status',`Verified on ${new Date(p.verified_at).toLocaleDateString()}`]]),
-    by?.image?h('div',{class:'signers one'},h('div',{class:'signer'},sigImg(by.image),h('div',{class:'sigline'}),h('strong',{},by.name),h('span',{},'Verified by'))):null));
+  const day=v=>v?new Date(String(v).length===10?v+'T00:00:00':v).toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'}):'';
+  const purpose=String(p.remarks||'').replace(/\s*\[[^\]]*\]/g,'').trim();
+  const rows=[['Receipt number',p.receipt_no],['Member name',m.full_name],['Member number',m.member_no],
+    ['Contribution',`${c.category==='Other'?'Other contribution':c.category} ${c.period}`],purpose&&['Description',purpose],
+    ['Amount paid',money(p.amount)],['Amount in words',amountWords(p.amount)],['Payment date',day(p.payment_date)],
+    p.method&&p.method!=='Other'&&['Payment method',p.method],p.reference&&['Transaction reference',p.reference],
+    ['Verification status',`Verified on ${day(p.verified_at)}`]].filter(Boolean);
+  const d=paper('OFFICIAL RECEIPT',h('div',{},table(['Item','Detail'],rows),
+    by?h('div',{class:'signers one'},h('div',{class:'signer'},h('span',{class:'by'},'Verified by:'),h('div',{class:'sigspace'},by.image?sigImg(by.image):null),h('div',{class:'sigline'}),h('strong',{},by.name),by.title?h('span',{},by.title):null)):null,
+    h('div',{class:'cert-foot'},h('div',{},h('strong',{},'Terraviva'),' · Registration No. 14NGO/R/9080'),
+      h('div',{},'Mwanza, Tanzania · terraviva.org.est2024@gmail.com · +255 744 211 545'))));
+  d.classList.add('receipt');
+  // zero page margin stops the browser printing its own date, title, address and page number
+  d.append(h('style',{},'@page{size:A4 portrait;margin:0}'));
 }
 async function statement(m){
   const c=await all('charge_balances','member_id=eq.'+m.id+'&cancelled=is.false&order=created_at');
