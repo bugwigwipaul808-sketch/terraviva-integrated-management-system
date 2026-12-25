@@ -1,2 +1,3 @@
 User-agent: *
 Allow: /
+Sitemap: https://terraviva-integrated-management-sys.vercel.app/sitemap.xml
