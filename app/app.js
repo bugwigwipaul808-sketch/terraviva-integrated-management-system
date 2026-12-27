@@ -696,8 +696,26 @@ const PAGES={dashboard:{title:'Dashboard',show:()=>me.roles.length&&['members','
   users:{title:'Users & roles',show:()=>can('users'),draw:users},audit:{title:'Audit log',show:()=>can('audit'),draw:audit}};
 for(const [k,m] of Object.entries(M)) PAGES[k]={title:m.title,show:()=>can(m.perm),draw:el=>register(el,k)};
 
+/* ---------- maintenance mode ---------- */
+let maint={on:false};
+const loadMaintenance=async()=>{ maint=await rpc('maintenance_status').catch(()=>null)||{on:false} };
+function maintenanceScreen(){
+  document.querySelectorAll('dialog').forEach(d=>d.close());
+  $app.replaceChildren(h('div',{class:'auth'},h('div',{class:'box'},h('div',{style:'padding:28px'},h('img',{src:'img/logo.png',alt:'Terraviva',style:'max-width:220px'}),
+    h('h2',{},'System under maintenance'),h('p',{style:'white-space:pre-wrap'},maint.message||'The system is temporarily closed for maintenance. Please try again later.'),
+    h('div',{class:'row'},h('button',{class:'primary',onclick:async()=>{await start(); if(maint.on&&me&&!me.super) toast('Maintenance is still in progress')}},'Try again'),h('button',{onclick:signOut},'Sign out'))))));
+}
+async function toggleMaintenance(){
+  const on=!maint.on; let note=null;
+  if(on){ note=prompt('Turn ON maintenance mode? Everyone except the administrator will be locked out.\nMessage to show them (you can leave it empty):',''); if(note===null) return }
+  else if(!confirm('Turn OFF maintenance mode and let everyone use the system again?')) return;
+  try{ await rpc('set_maintenance',{turn_on:on,note}); await loadMaintenance(); await route(); toast(on?'Maintenance mode is ON':'Maintenance mode is OFF') }catch(e){ fail(e) }
+}
+
 async function route(){
   if(!me) return;
+  await loadMaintenance();
+  if(maint.on&&!me.super) return maintenanceScreen();
   if(me.approved===false) return waitingScreen();
   const all_={...SELF,...PAGES};
   let key=location.hash.slice(2); if(!all_[key]?.show()) key='home';
@@ -705,10 +723,12 @@ async function route(){
   const group=(name,keys)=>{const v=keys.filter(k=>all_[k].show()); return v.length?[h('div',{class:'group'},name),v.map(link)]:null};
   const main=h('main',{},h('p',{},'Loading…'));
   const nav=h('nav',{},h('img',{src:'img/logo.png',alt:'Terraviva'}),h('a',{href:'#/home',class:'who'},avatar(profile?.photo,profile?.full_name,44),h('span',{},profile?.full_name||session.user.email)),group('My portal',Object.keys(SELF)),NAV.map(([n,k])=>group(n,k)),
-    h('div',{class:'group'},me.roles.join(', ')||'No role'),h('a',{href:'#',onclick:e=>{e.preventDefault();changePassword()}},'Change password'),h('a',{href:'#',onclick:e=>{e.preventDefault();signOut()}},'Sign out'),installButton());
+    h('div',{class:'group'},me.roles.join(', ')||'No role'),h('a',{href:'#',onclick:e=>{e.preventDefault();changePassword()}},'Change password'),
+    me.super?h('button',{class:maint.on?'good':'bad',onclick:toggleMaintenance},maint.on?'Turn maintenance OFF':'Turn maintenance ON'):null,h('a',{href:'#',onclick:e=>{e.preventDefault();signOut()}},'Sign out'),installButton());
   document.querySelectorAll('dialog').forEach(d=>d.close());
+  const banner=maint.on?h('div',{class:'card noprint',style:'border:2px solid #b3261e'},h('strong',{},'Maintenance mode is ON. '),'Other users cannot use the system.'):null;
   $app.replaceChildren(h('div',{class:'shell'},nav,main));
-  try{ await all_[key].draw(main) }catch(e){ main.replaceChildren(topbar(all_[key].title),h('div',{class:'card'},e.message)); fail(e) }
+  try{ await all_[key].draw(main); if(banner) main.prepend(banner) }catch(e){ main.replaceChildren(topbar(all_[key].title),h('div',{class:'card'},e.message)); fail(e) }
 }
 
 /* ---------- sign in ---------- */
@@ -751,6 +771,8 @@ async function start(){
     save(session);
     me=await rpc('my_access');
     profile=(await all('profiles','id=eq.'+session.user.id))[0];
+    await loadMaintenance();
+    if(maint.on&&!me.super) return maintenanceScreen();
     if(me.needs_setup) return setupScreen();
     if(me.approved===false) return waitingScreen();
     await route();

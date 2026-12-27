@@ -139,3 +139,4 @@ dialog.certificate{width:min(1040px,96vw)}
 .doc .sheet{margin:0}.doc .sheet>tbody>tr>td{text-align:center}
 .report-head img{margin:0 auto}
 @media print{.sheet .top .row:first-child{display:flex!important;justify-content:center;width:100%;margin-bottom:8px}}
+nav button.bad,nav button.good{display:block;width:100%;margin-top:10px}
