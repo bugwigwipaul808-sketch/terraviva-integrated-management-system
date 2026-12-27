@@ -633,7 +633,7 @@ async function users(el){
         await api('/rest/v1/role_permissions?on_conflict=role_id,module',{method:'POST',body:row,headers:{Prefer:'resolution=merge-duplicates'}}); Object.assign(p,row); if(!perms.includes(p)) perms.push(p); toast('Permission saved') }catch(e){c.checked=!c.checked;fail(e)} }}); c.checked=!!p['can_'+a]; return c })] })));
   sel.onchange=drawMatrix;
   el.replaceChildren(topbar('Users & roles'),
-    h('div',{class:'card'},h('h3',{},'Accounts'),h('p',{},'People create their own account on the sign-in page. They cannot use the system until the Super Administrator presses Approve. Then give them a role here, and link them to their member or employee record to open their portal.'),table(['User','Staff code','Access','Roles','Member record','Employee record'],userRows)),
+    h('div',{class:'card'},h('h3',{},'Accounts'),h('p',{},'People create their own account on the sign-in page. They cannot use the system until the Super Administrator presses Approve. Then give them a role here and link them to their member or employee record to open their portal.'),table(['User','Staff code','Access','Roles','Member record','Employee record'],userRows)),
     h('div',{class:'card'},h('h3',{},'Role permissions'),h('div',{class:'row'},sel,
       can('users','create')?h('button',{onclick:run(async()=>{const n=prompt('Name of the new role:');if(n?.trim()) await insert('roles',{name:n.trim()})})},'+ New role'):null,
       can('users','delete')?h('button',{class:'bad',onclick:()=>{if(confirm('Delete this role?'))run(()=>remove('roles','id=eq.'+sel.value))()}},'Delete role'):null),matrix));
