@@ -36,6 +36,10 @@ async function api(path,{method='GET',body,headers={},raw}={},retry=true){
   }
   if(!res.ok){ let j={}; try{j=await res.json()}catch{}
     let m=j.message||j.msg||j.error_description||j.error||res.statusText;
+    // Storage reports an expired session as 400, not 401: renew it and try once more.
+    if(retry && session?.refresh_token && !path.startsWith('/auth/v1/token') && /"exp" claim|jwt expired/i.test(m)){
+      if(await refresh()) return api(path,{method,body,headers,raw},false);
+    }
     if(j.code==='23505') m='That record already exists.';
     if(j.code==='23503') m='This record is linked to other records, so it cannot be removed or the link is invalid.';
     if(j.code==='42501') m='You do not have permission for this action.';
